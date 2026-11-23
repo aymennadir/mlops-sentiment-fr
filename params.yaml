@@ -16,7 +16,8 @@ data:
   n_val: 2000
   n_test: 4000
   min_chars: 10                   # avis plus courts supprimés au nettoyage
-  max_chars: 5000                 # avis plus longs tronqués au nettoyage
+  max_chars: 5000                # avis plus longs tronqués au nettoyage
+  stats_path: reports/data_stats.json
 
 labels:
   0: negatif

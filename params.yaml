@@ -1,0 +1,68 @@
+# =============================================================================
+# Paramètres du projet : source unique de vérité (lue par DVC et par le code).
+# Les secrets et URLs d'infrastructure vont dans les variables d'environnement (.env).
+# =============================================================================
+
+seed: 42
+
+data:
+  hf_dataset: tblard/allocine     # dataset Hugging Face (avis Allociné, label 0=négatif, 1=positif)
+  text_column: review
+  label_column: label
+  raw_dir: data/raw
+  processed_dir: data/processed
+  # Sous-échantillonnage (le dataset complet fait ~200k avis) pour tenir sur CPU
+  n_train: 20000
+  n_val: 2000
+  n_test: 4000
+  min_chars: 10                   # avis plus courts supprimés au nettoyage
+  max_chars: 5000                 # avis plus longs tronqués au nettoyage
+
+labels:
+  0: negatif
+  1: positif
+
+baseline:
+  max_features: 50000
+  ngram_max: 2
+  min_df: 2
+  C: 1.0
+  max_iter: 1000
+
+transformer:
+  model_name: camembert-base
+  max_length: 128
+  max_train_samples: 3000         # sous-échantillon supplémentaire pour le fine-tuning CPU
+  max_eval_samples: 500
+  epochs: 1
+  batch_size: 16
+  learning_rate: 5.0e-5
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+
+optuna:
+  baseline:
+    n_trials: 30
+    C: [0.01, 10.0]               # bornes (échelle log)
+    max_features: [10000, 100000]
+    ngram_max: [1, 3]
+  transformer:
+    n_trials: 4
+    learning_rate: [1.0e-5, 1.0e-4]
+    batch_size: [8, 16]
+
+mlflow:
+  experiment_name: allocine-sentiment
+  registered_model_name: allocine-sentiment
+
+registry:
+  selection_metric: f1            # métrique utilisée pour choisir et promouvoir le meilleur modèle
+  staging_alias: staging
+  production_alias: production
+
+monitoring:
+  reference_size: 1000            # échantillon de référence (données d'entraînement) pour Evidently
+  drift_threshold: 0.5            # part de features en drift au-delà de laquelle on réentraîne
+  drift_dataset: cardiffnlp/tweet_sentiment_multilingual   # autre distribution : tweets FR
+  drift_dataset_config: french
+  drift_size: 1000

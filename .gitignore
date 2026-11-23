@@ -1,0 +1,31 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# --- Secrets / config locale ---
+.env
+*.env
+!.env.example
+
+# --- Artefacts MLflow locaux (les sorties DVC sont ignorées via les .gitignore générés par DVC) ---
+/mlruns/
+/mlartifacts/
+mlflow.db
+/logs/
+
+# --- Remote DVC local (simule un stockage distant) ---
+/dvc-storage/
+
+# --- IDE / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

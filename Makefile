@@ -1,0 +1,47 @@
+# Commandes du projet. `make help` pour la liste.
+# Les cibles sont complétées au fil des étapes (entraînement, API, Docker, drift...).
+
+UV ?= uv
+RUN := $(UV) run
+
+.DEFAULT_GOAL := help
+.PHONY: help install lint format test test-all repro dag push pull mlflow-ui clean
+
+help: ## Affiche cette aide
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+install: ## Installe Python 3.11 et toutes les dépendances (dev incluses)
+	$(UV) python install 3.11
+	$(UV) sync
+
+lint: ## Vérifie le style et la qualité du code (ruff)
+	$(RUN) ruff check src tests
+	$(RUN) ruff format --check src tests
+
+format: ## Formate et corrige automatiquement le code
+	$(RUN) ruff check --fix src tests
+	$(RUN) ruff format src tests
+
+test: ## Lance les tests rapides avec couverture (hors tests "slow")
+	$(RUN) pytest -m "not slow" --cov=src --cov-report=term-missing
+
+test-all: ## Lance tous les tests, y compris les tests lents
+	$(RUN) pytest --cov=src --cov-report=term-missing
+
+repro: ## Exécute le pipeline DVC (seules les étapes modifiées sont relancées)
+	$(RUN) dvc repro
+
+dag: ## Affiche le graphe du pipeline DVC
+	$(RUN) dvc dag
+
+push: ## Pousse données et artefacts vers le remote DVC
+	$(RUN) dvc push
+
+pull: ## Récupère données et artefacts depuis le remote DVC
+	$(RUN) dvc pull
+
+mlflow-ui: ## Lance un serveur MLflow local (hors Docker) sur le port 5000
+	$(RUN) mlflow server --backend-store-uri sqlite:///mlflow.db --host 127.0.0.1 --port 5000
+
+clean: ## Supprime les caches Python / pytest / ruff
+	$(RUN) python -c "import pathlib, shutil; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('*') if p.name in {'__pycache__', '.pytest_cache', '.ruff_cache'} and '.venv' not in p.parts]"

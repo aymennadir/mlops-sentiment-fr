@@ -1,0 +1,14 @@
+{
+  "train": {
+    "n": 20000,
+    "positive_ratio": 0.5038
+  },
+  "val": {
+    "n": 2000,
+    "positive_ratio": 0.4895
+  },
+  "test": {
+    "n": 4000,
+    "positive_ratio": 0.48
+  }
+}

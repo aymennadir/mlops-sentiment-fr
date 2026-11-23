@@ -1,0 +1,23 @@
+stages:
+  download:
+    cmd: python -m src.data.download
+    deps:
+      - src/data/download.py
+    params:
+      - data.hf_dataset
+    outs:
+      - data/raw
+
+  prepare:
+    cmd: python -m src.data.prepare
+    deps:
+      - src/data/prepare.py
+      - data/raw
+    params:
+      - seed
+      - data
+    outs:
+      - data/processed
+    metrics:
+      - reports/data_stats.json:
+          cache: false

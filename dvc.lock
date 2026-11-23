@@ -1,0 +1,55 @@
+schema: '2.0'
+stages:
+  download:
+    cmd: python -m src.data.download
+    deps:
+    - path: src/data/download.py
+      hash: md5
+      md5: 46fcb6cab8650d3479f96b1000e3b10a
+      size: 772
+    params:
+      params.yaml:
+        data.hf_dataset: tblard/allocine
+    outs:
+    - path: data/raw
+      hash: md5
+      md5: bd85a46d35531cebb6beb85d45de4274.dir
+      size: 72845518
+      nfiles: 3
+  prepare:
+    cmd: python -m src.data.prepare
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: bd85a46d35531cebb6beb85d45de4274.dir
+      size: 72845518
+      nfiles: 3
+    - path: src/data/prepare.py
+      hash: md5
+      md5: 294d56d5a964e0e153010e622d60c011
+      size: 2545
+    params:
+      params.yaml:
+        data:
+          hf_dataset: tblard/allocine
+          text_column: review
+          label_column: label
+          raw_dir: data/raw
+          processed_dir: data/processed
+          n_train: 20000
+          n_val: 2000
+          n_test: 4000
+          min_chars: 10
+          max_chars: 5000
+          stats_path: reports/data_stats.json
+        seed: 42
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: c466a96e62f31a78814bb8466402a298.dir
+      size: 9542827
+      nfiles: 3
+    - path: reports/data_stats.json
+      hash: md5
+      md5: a33459bf6467ebd8581566e91110f273
+      size: 197

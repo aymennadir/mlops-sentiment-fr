@@ -286,6 +286,35 @@ def dot(d: Drawing, x: float, y: float, r: float = 4.5, color: Color = TEAL) -> 
     d.add(Circle(x, y, r, fillColor=color, strokeColor=white, strokeWidth=1.5))
 
 
+PHASES = [
+    "A. Fondations\nÉtapes 1 – 2\nGit · uv · DVC\npipeline de données",
+    "B. Modélisation\nÉtapes 3 – 5\nbaseline · CamemBERT\nOptuna · registre",
+    "C. Service\nÉtapes 6 – 7\nAPI FastAPI\ndocker-compose",
+    "D. Monitoring\nÉtapes 8 – 9\nPrometheus · Grafana\nEvidently · drift",
+    "E. CI & doc\nÉtapes 10 – 11\nGitHub Actions\nREADME final",
+]
+
+
+def roadmap(active: int, tag: str) -> Drawing:
+    """Feuille de route des 5 phases ; `active` = index de la phase en cours, `tag` = repère."""
+    d = Drawing(CONTENT_W, 118)
+    gap = 14
+    bw = (CONTENT_W - 4 * gap) / 5
+    for i, txt in enumerate(PHASES):
+        x = i * (bw + gap)
+        on = i == active
+        box(d, x, 34, bw, 76, txt, fill=TEAL_LIGHT if on else GREY_LIGHT,
+            stroke=TEAL if on else BORDER, color=TEAL if on else NAVY, size=8.4)
+        if i < 4:
+            arrow(d, x + bw + 2, 72, x + bw + gap - 2, 72)
+    cx = active * (bw + gap) + bw / 2
+    d.add(Line(cx, 33, cx, 22, strokeColor=TEAL, strokeWidth=1.2))
+    tw = bw * 1.7
+    tx = min(max(cx - tw / 2, 0), CONTENT_W - tw)
+    box(d, tx, 2, tw, 20, tag, fill=TEAL, stroke=TEAL, color=GREY_LIGHT, size=8)
+    return d
+
+
 # --- Construction du document ------------------------------------------------
 def build(path: Path, story: list, header_right: str, title: str) -> None:
     """Génère le PDF avec en-tête (sauf page 1) et pied de page numéroté."""

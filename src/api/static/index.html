@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Allociné Sentiment : analyse d'avis de films</title>
+  <meta name="description" content="Analysez le sentiment d'un avis de film en français avec CamemBERT.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Accueil">
+      <span class="brand-logo"><i class="fa-solid fa-film"></i></span>
+      <span>Allociné <b>Sentiment</b></span>
+    </a>
+    <div class="topbar-right">
+      <span class="health" id="health" role="status" aria-live="polite">
+        <span class="dot"></span><span id="health-text">Connexion…</span>
+      </span>
+      <a class="icon-btn" href="/docs" target="_blank" rel="noopener" title="Documentation de l'API (Swagger)">
+        <i class="fa-solid fa-book"></i><span class="hide-sm">API</span>
+      </a>
+      <button class="icon-btn" id="theme" type="button" aria-label="Changer de thème">
+        <i class="fa-solid fa-moon"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="hero">
+      <h1>Cet avis est-il <span class="pos">positif</span> ou <span class="neg">négatif</span> ?</h1>
+      <p>Écrivez ou collez un avis de film en français : le modèle en production
+         (CamemBERT, entraîné sur des avis Allociné) le classe en un instant.</p>
+    </section>
+
+    <section class="card composer" aria-labelledby="composer-title">
+      <div class="card-head">
+        <h2 id="composer-title"><i class="fa-solid fa-pen-to-square"></i> Votre avis</h2>
+        <span class="counter" id="counter">0 / 5000</span>
+      </div>
+      <form id="form" novalidate>
+        <label class="sr-only" for="text">Texte de l'avis</label>
+        <textarea id="text" name="text" rows="7" maxlength="5000"
+          placeholder="Ex. : Une mise en scène brillante, mais un scénario un peu prévisible…"></textarea>
+
+        <div class="examples" aria-label="Exemples d'avis">
+          <span class="examples-label">Essayer :</span>
+          <button type="button" class="chip" data-example="pos"><i class="fa-regular fa-thumbs-up"></i> Enthousiaste</button>
+          <button type="button" class="chip" data-example="neg"><i class="fa-regular fa-thumbs-down"></i> Déçu</button>
+          <button type="button" class="chip" data-example="tricky"><i class="fa-solid fa-masks-theater"></i> Piège : « pas mauvais »</button>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn ghost" id="clear"><i class="fa-solid fa-eraser"></i> Effacer</button>
+          <button type="submit" class="btn primary" id="submit">
+            <i class="fa-solid fa-wand-magic-sparkles"></i><span>Analyser</span>
+          </button>
+        </div>
+        <p class="hint"><i class="fa-regular fa-keyboard"></i> Astuce : <kbd>Ctrl</kbd> + <kbd>Entrée</kbd> pour analyser</p>
+      </form>
+      <div class="alert" id="alert" role="alert" hidden></div>
+    </section>
+
+    <div class="side">
+    <section class="card result" aria-labelledby="result-title">
+      <div class="card-head">
+        <h2 id="result-title"><i class="fa-solid fa-chart-simple"></i> Résultat</h2>
+      </div>
+      <div id="result" aria-live="polite">
+        <div class="empty">
+          <i class="fa-regular fa-comment-dots"></i>
+          <p>Le verdict du modèle apparaîtra ici.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card history" aria-labelledby="history-title">
+      <div class="card-head">
+        <h2 id="history-title"><i class="fa-solid fa-clock-rotate-left"></i> Historique</h2>
+        <button type="button" class="link-btn" id="clear-history" hidden><i class="fa-solid fa-trash-can"></i> Vider</button>
+      </div>
+      <ul id="history-list" class="history-list"></ul>
+      <p class="empty small" id="history-empty">Aucune analyse pour l'instant. L'historique reste sur cet appareil.</p>
+    </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span><i class="fa-solid fa-diagram-project"></i> Projet MLOps : DVC · MLflow · FastAPI · Docker · Prometheus</span>
+    <span id="footer-model"></span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

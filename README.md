@@ -12,7 +12,8 @@ données versionnées → entraînement traçable → choix du meilleur modèle
       → mise en production → surveillance → réentraînement automatique
 ```
 
-> 📄 Chaque étape terminée a son compte rendu détaillé en PDF dans [`docsEtape/`](docsEtape/).
+> 📄 Les étapes 1 et 2 ont un compte rendu détaillé en PDF dans [`docsEtape/`](docsEtape/).
+> À partir de l'étape 3, tout est expliqué directement dans ce README.
 
 ---
 
@@ -22,7 +23,7 @@ données versionnées → entraînement traçable → choix du meilleur modèle
 |---|---|---|
 | 1 | Initialisation : Git, environnement, DVC, structure | ✅ Fait ([PDF](docsEtape/Etape1_Initialisation.pdf)) |
 | 2 | Pipeline de données + `dvc.yaml` | ✅ Fait ([PDF](docsEtape/Etape2_Pipeline_Donnees.pdf)) |
-| 3 | Entraînement baseline + CamemBERT avec MLflow | 🔄 En cours |
+| 3 | Entraînement baseline + CamemBERT avec MLflow | ✅ Fait (voir ci-dessous) |
 | 4 | Recherche d'hyperparamètres avec Optuna | ⏳ |
 | 5 | Model Registry MLflow (staging → production) | ⏳ |
 | 6 | API FastAPI (`/predict`, `/health`, `/metrics`) | ⏳ |
@@ -64,9 +65,56 @@ Hugging Face ──► [download] ──► data/raw/ ──► [prepare] ──
 - `dvc.yaml` décrit le pipeline. `dvc repro` ne relance **que** ce qui a changé.
 - Résultat : 20 000 / 2 000 / 4 000 avis, environ 50 % de positifs dans chaque split.
 
-### Premier résultat (essai de l'étape 3)
+### Étape 3 : entraîner deux modèles et tout tracer dans MLflow
 
-Baseline TF-IDF + régression logistique sur la validation : **accuracy 0,925 · F1 0,924**.
+```
+data/processed/ ──► [train_baseline]    ──► models/baseline.json    ─┐
+                │   TF-IDF + LogReg (7 s)                             │
+                │                                                     ├─► [evaluate] ──► reports/evaluation.json
+                └─► [train_transformer] ──► models/transformer.json ─┘   (jeu de test)
+                    CamemBERT (~33 min)
+                              │
+                              ▼
+                 MLflow : paramètres, métriques, matrices de confusion, modèles
+```
+
+**Pourquoi deux modèles ?**
+- La **baseline** (TF-IDF + régression logistique) est simple, rapide et explicable.
+  Elle donne le score à battre.
+- **CamemBERT** est un Transformer pré-entraîné sur du français. Il comprend le contexte
+  (négations, ironie légère) mais coûte beaucoup plus cher à entraîner.
+- Un modèle plus lourd n'a d'intérêt **que s'il bat clairement la baseline**.
+
+**Les fichiers :**
+- `src/models/metrics.py` : les outils communs. Il calcule l'accuracy et le F1, dessine la
+  matrice de confusion et lit ou écrit la « fiche de run ».
+- `src/models/train_baseline.py` : entraîne la baseline et enregistre dans MLflow les
+  paramètres, les métriques de validation, la matrice de confusion et le modèle.
+- `src/models/train_transformer.py` : fait le *fine-tuning* de CamemBERT **sur CPU**. Pour
+  rester raisonnable, il utilise 3 000 avis d'entraînement, 1 époque et des textes coupés
+  à 128 tokens (tout est réglé dans `params.yaml`, section `transformer`).
+- `src/models/evaluate.py` :
+  - recharge les deux modèles **depuis MLflow**, comme le fera l'API ;
+  - les teste sur le jeu de test, que l'entraînement n'a jamais vu ;
+  - ajoute les métriques `test_*` aux runs d'entraînement ;
+  - écrit `reports/evaluation.json`.
+- `models/baseline.json` et `models/transformer.json` sont les **fiches de run**. Chacune
+  contient l'identifiant du run MLflow et l'adresse du modèle. Elles relient DVC et MLflow.
+
+**Résultats :**
+
+| Modèle | Accuracy val | F1 val | Accuracy **test** | F1 **test** | Temps d'entraînement |
+|---|---|---|---|---|---|
+| Baseline TF-IDF + LogReg | 0,925 | 0,924 | 0,910 | 0,907 | 7 s |
+| CamemBERT (3 000 avis, 1 époque) | 0,924 | 0,924 | **0,937** | **0,935** | ~33 min |
+
+**Ce qu'on en retient :**
+- **CamemBERT gagne d'environ 2,7 points sur le test.** Pourtant, il n'a vu que 3 000 avis,
+  alors que la baseline en a vu 20 000.
+- En validation, les deux modèles sont à égalité. Mais la validation de CamemBERT ne compte
+  que 500 avis : c'est le **test** (4 000 avis) qui tranche.
+- La baseline reste très bonne pour son coût. C'est exactement pour comparer ce genre de
+  compromis qu'on trace tout dans MLflow.
 
 ---
 
@@ -79,9 +127,12 @@ Baseline TF-IDF + régression logistique sur la validation : **accuracy 0,925 ·
 | `dvc.lock` | Les **empreintes** exactes des données produites (généré, ne pas modifier) |
 | `pyproject.toml` | Les **dépendances** Python déclarées |
 | `uv.lock` | Les **versions exactes** installées (généré, ne pas modifier) |
-| `src/config.py` | Lit `params.yaml` |
+| `src/config.py` | Lit `params.yaml` et connecte MLflow (`setup_mlflow`) |
 | `src/data/` | Téléchargement et préparation des données |
-| `src/models/` | Entraînement et évaluation des modèles (étape 3) |
+| `src/models/` | Entraînement (baseline, CamemBERT) et évaluation des modèles |
+| `models/*.json` | Fiches de run : identifiant du run MLflow et adresse du modèle (gérées par DVC) |
+| `reports/` | Petits rapports versionnés dans Git : `data_stats.json`, `evaluation.json` |
+| `mlflow.db`, `mlartifacts/` | Base et fichiers du serveur MLflow local (jamais committés) |
 | `src/api/` | API FastAPI (étape 6) |
 | `src/monitoring/` | Détection de drift (étapes 8 et 9) |
 | `tests/` | Tests automatiques |
@@ -92,7 +143,8 @@ Baseline TF-IDF + régression logistique sur la validation : **accuracy 0,925 ·
 
 **Git ou DVC ?**
 - **Git** garde le code, `params.yaml`, `dvc.yaml`, `dvc.lock` et les petits rapports.
-- **DVC** garde les gros fichiers (`data/`, puis plus tard `models/`).
+- **DVC** garde les gros fichiers (`data/`) et les fiches de run (`models/*.json`).
+- **MLflow** garde les modèles entraînés eux-mêmes, avec leurs métriques et graphiques.
 - Git ne contient qu'une empreinte (un *hash*) qui pointe vers la bonne version des données.
 
 ---
@@ -130,7 +182,7 @@ python -m uv sync          # crée/met à jour .venv à partir de uv.lock
 | `dvc repro` | Exécute le pipeline : seules les étapes modifiées sont relancées |
 | `dvc dag` | Affiche le graphe des étapes |
 | `dvc status` | Montre ce qui a changé depuis la dernière exécution |
-| `dvc metrics show` | Affiche les statistiques (`reports/data_stats.json`) |
+| `dvc metrics show` | Affiche les statistiques des données et les scores de test (`reports/*.json`) |
 | `dvc push` | Sauvegarde les données dans le remote `dvc-storage/` |
 | `dvc pull` | Récupère les données depuis le remote (après un clone par exemple) |
 
@@ -145,19 +197,44 @@ python -m src.data.prepare     # produit data/processed/ et reports/data_stats.j
 `dvc repro`. Seul `prepare` est relancé, le téléchargement est sauté. Remets l'ancienne
 valeur : DVC restaure le résultat depuis son cache, instantanément.
 
-### 4.4 Qualité du code
+> ⚠️ Depuis l'étape 3, changer les données relance aussi les entraînements. CamemBERT seul
+> prend environ 35 minutes, et le pipeline complet environ 50 minutes. Le serveur MLflow
+> (§ 4.7) doit être lancé **avant** `dvc repro`.
+
+### 4.4 Entraîner et évaluer les modèles
+
+Avec le serveur MLflow lancé (§ 4.7), les deux façons de faire :
+
+```powershell
+dvc repro                               # tout le pipeline, seules les étapes modifiées
+dvc repro train_baseline                # une seule étape (et ce dont elle dépend)
+
+python -m src.models.train_baseline     # baseline seule (~2 min avec l'envoi à MLflow)
+python -m src.models.train_transformer  # CamemBERT seul (~35 min sur CPU)
+python -m src.models.evaluate           # scores sur le jeu de test → reports/evaluation.json
+```
+
+Pour aller plus vite pendant les essais, baisse `transformer.max_train_samples` dans
+`params.yaml`, par exemple à 500 (environ 6 minutes).
+
+Pour comparer les modèles :
+- `dvc metrics show` affiche les scores de test dans le terminal ;
+- l'interface MLflow les montre aussi. Ouvre l'expérience `allocine-sentiment`, coche les
+  deux runs, puis clique sur **Compare**.
+
+### 4.5 Qualité du code
 
 ```powershell
 ruff format src tests      # met le code en forme automatiquement
 ruff check src tests       # vérifie le style et les erreurs courantes
-pytest                     # lance tous les tests
+pytest                     # lance tous les tests (16 tests, quelques secondes)
 pytest --cov=src           # tests + taux de couverture
-pytest tests/test_data.py -v   # un seul fichier de tests, en détail
+pytest tests/test_models.py -v   # un seul fichier de tests, en détail
 ```
 
 Toujours lancer `ruff format` **puis** `ruff check` **puis** `pytest` avant un commit.
 
-### 4.5 Git : committer proprement
+### 4.6 Git : committer proprement
 
 ```powershell
 git status                          # voir ce qui a changé
@@ -179,7 +256,7 @@ Préfixes de message utilisés :
 
 > ⚠️ **Ne jamais faire `git add .`** : on risque de committer des données ou des secrets.
 
-### 4.6 MLflow (à partir de l'étape 3)
+### 4.7 MLflow (à partir de l'étape 3)
 
 Dans un **second terminal** (environnement activé), lance le serveur et laisse-le tourner :
 
@@ -187,21 +264,30 @@ Dans un **second terminal** (environnement activé), lance le serveur et laisse-
 mlflow server --backend-store-uri sqlite:///mlflow.db --host 127.0.0.1 --port 5000
 ```
 
-Puis, dans le terminal de travail :
+- L'interface est sur <http://127.0.0.1:5000>. On y trouve les runs, les paramètres, les
+  métriques, les matrices de confusion et les modèles.
+- L'adresse du serveur est déjà dans `params.yaml` (`mlflow.tracking_uri`).
+- La variable `MLFLOW_TRACKING_URI` est donc **optionnelle**. Elle sert seulement à viser un
+  autre serveur, par exemple celui de Docker à l'étape 7 :
 
 ```powershell
 $env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
 ```
 
-L'interface est sur <http://127.0.0.1:5000> : runs, paramètres, métriques, matrices de
-confusion, modèles.
+Dans chaque run MLflow, on trouve :
 
-### 4.7 Makefile (optionnel)
+| Onglet | Contenu |
+|---|---|
+| Parameters | Les réglages venant de `params.yaml` |
+| Metrics | `accuracy`, `f1` (validation), `test_accuracy`, `test_f1`, `train_seconds` (et `train_loss` pour CamemBERT) |
+| Artifacts | `confusion_matrix.png` (validation), `confusion_matrix_test.png` et le modèle (`model/`) |
+
+### 4.8 Makefile (optionnel)
 
 Le `Makefile` regroupe ces commandes (`make test`, `make repro`…). Il faut installer `make`
 (`winget install ezwinports.make`). Sans `make`, utilise les commandes ci-dessus.
 
-### 4.8 Régénérer les PDF de documentation
+### 4.9 Régénérer les PDF de documentation
 
 ```powershell
 python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.py
@@ -231,6 +317,12 @@ python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.
 | `git status` montre `data/raw/` ou `data/processed/` | Ne **pas** les ajouter : lancer `dvc repro`, et DVC les ignorera dans Git |
 | Activation du `.venv` refusée | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Lenteurs ou fichiers verrouillés | Le projet est dans OneDrive, qui synchronise `.venv` et les données. Le déplacer hors de OneDrive si besoin |
+| `dvc repro` → `ModuleNotFoundError: No module named 'mlflow'` | L'environnement n'est pas activé : DVC a pris le Python du système. Lancer `.venv\Scripts\Activate.ps1`, puis relancer |
+| Entraînement bloqué, ou `Connection refused` sur le port 5000 | Le serveur MLflow n'est pas lancé (§ 4.7) |
+| `AttributeError: '_thread.RLock' object has no attribute '_recursion_count'` à la fin d'un script | Sans gravité : bug connu de Python 3.12.0, et le résultat est bon. Pour le faire disparaître : `winget upgrade Python.Python.3.12`, puis `python -m uv sync` |
+| `LOAD REPORT … UNEXPECTED lm_head … MISSING classifier` au chargement de CamemBERT | Normal : on remplace la tête « devine le mot » par une tête « positif/négatif », qui est entraînée ensuite |
+| `Running stage … is locked` ou `Unable to acquire lock` | Un autre `dvc repro` tourne déjà. Attendre qu'il finisse : ne jamais en lancer deux à la fois |
+| `log_model` lent (1 à 2 min) | Normal : MLflow sérialise et envoie le modèle au serveur |
 
 ---
 

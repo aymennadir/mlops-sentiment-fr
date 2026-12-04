@@ -104,6 +104,21 @@ data/processed/ ──► [train_baseline]    ──► models/baseline.json    
 - `models/baseline.json` et `models/transformer.json` sont les **fiches de run**. Chacune
   contient l'identifiant du run MLflow et l'adresse du modèle. Elles relient DVC et MLflow.
 
+**Pourquoi sur CPU, et pas sur un GPU (Google Colab) ?**
+- **Les limites sont assumées et réglables.** On s'entraîne sur 3 000 avis, une époque et
+  des textes de 128 tokens, ce qui prend environ une heure, et CamemBERT bat quand même
+  la baseline.
+- **La traçabilité passe en premier.** Colab n'a accès ni au serveur MLflow ni au stockage
+  DVC, qui sont sur la machine locale.
+  - Le service hébergé habituel (DagsHub) n'acceptait plus d'inscriptions.
+  - Ouvrir la machine sur internet avec un tunnel ajoutait de la complexité et un risque
+    de sécurité.
+  - On a préféré que **chaque run reste dans MLflow et chaque donnée dans DVC**.
+- **Le projet est noté sur le MLOps** (pipeline, suivi, déploiement, surveillance), pas sur
+  le dernier point de F1. Avec un GPU, il suffirait :
+  - de retirer `use_cpu=True` dans `fine_tune` (`src/models/train_transformer.py`) ;
+  - puis d'augmenter `max_train_samples` et `epochs` dans `params.yaml`.
+
 **Résultats de l'étape 3** (avec les réglages choisis à la main ; voir l'étape 4 pour la
 suite) :
 

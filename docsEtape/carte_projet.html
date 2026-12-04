@@ -338,7 +338,7 @@ const STEPS = [
     tools: ["MLflow Model Registry"],
   },
   {
-    n: 6, phase: "p3", status: "todo", icon: "fa-solid fa-bolt", title: "API FastAPI",
+    n: 6, phase: "p3", status: "done", icon: "fa-solid fa-bolt", title: "API FastAPI",
     leaves: [["fa-solid fa-paper-plane", "/predict"], ["fa-solid fa-heart-pulse", "/health"], ["fa-solid fa-gauge", "/metrics"], ["fa-solid fa-display", "interface web"]],
     what: "Une API web qui reçoit un avis et renvoie « positif/négatif » avec un score de confiance.",
     why: "Un modèle qui reste dans un notebook ne sert à personne. L'API permet à n'importe quelle application de l'utiliser.",
@@ -348,7 +348,9 @@ const STEPS = [
       "<code>/metrics</code> : compteurs et temps de réponse, lus par Prometheus.",
       "<b>Interface web moderne</b> : Font Awesome, responsive, mode sombre, historique. Swagger reste sur <code>/docs</code>.",
     ],
-    files: ["src/api/ (à venir)", "src/api/static/ (interface web)"],
+    result: "CamemBERT v2 chargé depuis <code>@production</code> en environ 20 s, puis environ 100 ms par avis. « Pas mauvais du tout » → <b>positif</b> (0,81). Un texte vide → erreur 422. 13 tests avec un faux modèle.",
+    files: ["src/api/main.py", "src/api/model.py", "src/api/metrics.py", "src/api/static/", "tests/test_api.py"],
+    cmd: "uvicorn src.api.main:app --port 8000\n# interface : http://127.0.0.1:8000\n# Swagger   : http://127.0.0.1:8000/docs",
     tools: ["FastAPI", "Pydantic", "Uvicorn", "Font Awesome"],
   },
   {
@@ -396,7 +398,7 @@ const STEPS = [
     why: "On ne casse jamais <code>main</code> sans le savoir : la qualité est vérifiée par une machine, pas par la mémoire.",
     points: [
       "<b>ruff</b> : style et erreurs courantes.",
-      "<b>pytest</b> : les tests automatiques (23 aujourd'hui).",
+      "<b>pytest</b> : les tests automatiques (41 aujourd'hui).",
       "<b>docker build</b> : l'image se construit toujours.",
     ],
     tools: ["GitHub Actions"],

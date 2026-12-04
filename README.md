@@ -29,7 +29,7 @@ données versionnées → entraînement traçable → choix du meilleur modèle
 | 3 | Entraînement baseline + CamemBERT avec MLflow | ✅ Fait (voir ci-dessous) |
 | 4 | Recherche d'hyperparamètres avec Optuna + comparaison d'algorithmes | ✅ Fait (voir ci-dessous) |
 | 5 | Model Registry MLflow (staging → production) | ✅ Fait (voir ci-dessous) |
-| 6 | API FastAPI (`/predict`, `/health`, `/metrics`) | ⏳ |
+| 6 | API FastAPI (`/predict`, `/health`, `/metrics`) + interface web | ✅ Fait (voir ci-dessous) |
 | 7 | Docker + docker-compose | ⏳ |
 | 8 | Monitoring : Prometheus, Grafana, Evidently | ⏳ |
 | 9 | Simulation de drift + réentraînement automatique | ⏳ |
@@ -275,6 +275,68 @@ tourne sur un MLflow temporaire et vérifie :
 - un candidat meilleur, qui est promu ;
 - le rollback.
 
+### Étape 6 : l'API FastAPI et son interface web
+
+```
+navigateur ──► GET /            interface web (HTML/CSS/JS, Font Awesome, responsive)
+           ──► POST /predict    {"text": "..."} ──► {"label": "positif", "score": 0.96, ...}
+           ──► GET /health      le modèle est-il chargé ? quelle version ?
+Prometheus ──► GET /metrics     compteurs et temps de réponse (étape 8)
+                     ▲
+     au démarrage : models:/allocine-sentiment@production (registre MLflow, étape 5)
+```
+
+**Les fichiers (`src/api/`) :**
+- `main.py` : les routes.
+  - Le modèle est chargé **une seule fois au démarrage**, pas à chaque requête.
+  - Si MLflow est injoignable, l'API démarre quand même. `/health` répond alors **503** et
+    donne la raison.
+- `model.py` : renvoie toujours la même sortie (étiquette + score de confiance), que la
+  production soit la baseline (scikit-learn, score donné par `predict_proba`) ou CamemBERT.
+- `metrics.py` : les métriques Prometheus.
+  - le nombre de prédictions par étiquette ;
+  - la latence ;
+  - la confiance ;
+  - la longueur des avis ;
+  - les requêtes par route et par code HTTP ;
+  - le modèle servi.
+- `static/` : l'interface web.
+
+**L'API se protège seule.** Pydantic refuse automatiquement (erreur **422**) :
+- un avis vide ou fait seulement d'espaces ;
+- un avis trop long (`api.max_chars` dans `params.yaml`) ;
+- un JSON mal formé.
+
+**L'interface web** (<http://127.0.0.1:8000>) :
+- **Saisie** : zone de texte avec compteur, 3 exemples à cliquer (dont le piège « pas
+  mauvais du tout »), raccourci **Ctrl + Entrée**.
+- **Verdict** : une carte verte ou rouge, avec une barre de confiance et le temps de calcul.
+- **Suivi** :
+  - un badge « En ligne · v2 camembert », lu sur `/health` ;
+  - un historique des 8 dernières analyses, gardé dans le navigateur ;
+  - des messages d'erreur clairs.
+- **Affichage** : mode sombre ; responsive, le résultat passe sous la zone de texte sur
+  mobile.
+- **Lien partageable** : `/?q=ton texte` lance l'analyse directement.
+
+**Vérifié avec le vrai modèle** (CamemBERT v2, environ 100 ms par avis sur CPU) :
+
+| Avis envoyé | Réponse |
+|---|---|
+| « Un chef-d'œuvre, j'ai pleuré à la fin, quelle émotion ! » | positif, 0,96 |
+| « Nul, ennuyeux, je me suis endormi au bout de vingt minutes. » | négatif, 0,96 |
+| « Pas mauvais du tout, franchement une bonne surprise. » | **positif**, 0,81 |
+| `"   "` (que des espaces) | erreur 422 |
+
+**Tests :** `tests/test_api.py` contient 13 tests, avec un **faux modèle**, donc rapides et
+sans MLflow. Ils couvrent :
+- `/health` dans les cas 200 et 503 ;
+- `/predict` ;
+- les 5 cas d'entrée invalide ;
+- `/metrics` ;
+- l'interface web ;
+- la sortie unique des deux types de modèles.
+
 ### Bonus : pourquoi la régression logistique, et pas un arbre de décision ?
 
 On a vérifié avec de vraies mesures, grâce à `src/models/compare_models.py` (étape DVC
@@ -323,7 +385,7 @@ tous (environ 8 s), n'est pas inclus.
 | `models/*.json` | Fiches de run : identifiant du run MLflow et adresse du modèle (gérées par DVC) |
 | `reports/` | Petits rapports versionnés dans Git : `data_stats.json`, `evaluation.json`, `tuning_*.json`, `comparison.*`, `registry.json` |
 | `mlflow.db`, `mlartifacts/` | Base et fichiers du serveur MLflow local (jamais committés) |
-| `src/api/` | API FastAPI (étape 6) |
+| `src/api/` | API FastAPI (`main.py`, `model.py`, `metrics.py`) et interface web (`static/`) |
 | `src/monitoring/` | Détection de drift (étapes 8 et 9) |
 | `tests/` | Tests automatiques |
 | `data/` | Les données, **gérées par DVC**, jamais par Git |
@@ -389,11 +451,11 @@ valeur : DVC restaure le résultat depuis son cache, instantanément.
 
 > ⚠️ Depuis l'étape 3, changer les données relance aussi les entraînements. CamemBERT seul
 > prend environ 35 minutes, et le pipeline complet environ 50 minutes. Le serveur MLflow
-> (§ 4.7) doit être lancé **avant** `dvc repro`.
+> (§ 4.8) doit être lancé **avant** `dvc repro`.
 
 ### 4.4 Entraîner et évaluer les modèles
 
-Avec le serveur MLflow lancé (§ 4.7), les deux façons de faire :
+Avec le serveur MLflow lancé (§ 4.8), les deux façons de faire :
 
 ```powershell
 dvc repro                               # tout le pipeline, seules les étapes modifiées
@@ -416,6 +478,17 @@ python -m src.models.tune baseline      # même chose sans DVC
 dvc repro compare_models                # bonus : 7 algorithmes comparés (~3 min)
 ```
 
+Ensuite :
+1. Lis `reports/tuning_*.json` (ou le run parent `optuna-*` dans MLflow).
+2. Recopie les meilleurs réglages dans les sections `baseline` et `transformer` de
+   `params.yaml`.
+3. Lance `dvc repro` : seuls les entraînements et l'évaluation sont relancés.
+
+Pour comparer les modèles :
+- `dvc metrics show` affiche les scores de test dans le terminal ;
+- l'interface MLflow les montre aussi. Ouvre l'expérience `allocine-sentiment`, coche les
+  deux runs, puis clique sur **Compare**.
+
 Registre de modèles (étape 5). Le serveur MLflow doit être lancé.
 
 ```powershell
@@ -429,30 +502,45 @@ dvc repro register                           # étape automatique du pipeline
 Dans l'interface MLflow, l'onglet **Models**, puis `allocine-sentiment`, affiche les
 versions, leurs tags et leurs alias.
 
-Ensuite :
-1. Lis `reports/tuning_*.json` (ou le run parent `optuna-*` dans MLflow).
-2. Recopie les meilleurs réglages dans les sections `baseline` et `transformer` de
-   `params.yaml`.
-3. Lance `dvc repro` : seuls les entraînements et l'évaluation sont relancés.
+### 4.5 Lancer l'API et l'interface web (étape 6)
 
-Pour comparer les modèles :
-- `dvc metrics show` affiche les scores de test dans le terminal ;
-- l'interface MLflow les montre aussi. Ouvre l'expérience `allocine-sentiment`, coche les
-  deux runs, puis clique sur **Compare**.
+Le serveur MLflow doit tourner (§ 4.8) : l'API y charge le modèle `@production`.
 
-### 4.5 Qualité du code
+```powershell
+uvicorn src.api.main:app --port 8000     # environ 20 s pour charger CamemBERT
+```
+
+| Adresse | Ce qu'on y trouve |
+|---|---|
+| <http://127.0.0.1:8000> | L'interface web |
+| <http://127.0.0.1:8000/docs> | Swagger : tester `/predict` à la main (« Try it out ») |
+| <http://127.0.0.1:8000/health> | L'état de l'API et la version du modèle |
+| <http://127.0.0.1:8000/metrics> | Les métriques Prometheus |
+
+Appeler l'API depuis PowerShell, avec le texte bien encodé en UTF-8 pour les accents :
+
+```powershell
+$body = @{ text = "Un chef-d'œuvre, j'ai pleuré à la fin !" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/predict `
+  -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body))
+```
+
+Pour servir un autre alias sans toucher au code, par exemple le candidat :
+`$env:MODEL_ALIAS = "staging"`, puis relancer uvicorn.
+
+### 4.6 Qualité du code
 
 ```powershell
 ruff format src tests      # met le code en forme automatiquement
 ruff check src tests       # vérifie le style et les erreurs courantes
-pytest                     # lance tous les tests (28 tests, ~15 secondes)
+pytest                     # lance tous les tests (41 tests, ~20 secondes)
 pytest --cov=src           # tests + taux de couverture
 pytest tests/test_models.py -v   # un seul fichier de tests, en détail
 ```
 
 Toujours lancer `ruff format` **puis** `ruff check` **puis** `pytest` avant un commit.
 
-### 4.6 Git : committer proprement
+### 4.7 Git : committer proprement
 
 ```powershell
 git status                          # voir ce qui a changé
@@ -474,7 +562,7 @@ Préfixes de message utilisés :
 
 > ⚠️ **Ne jamais faire `git add .`** : on risque de committer des données ou des secrets.
 
-### 4.7 MLflow (à partir de l'étape 3)
+### 4.8 MLflow (à partir de l'étape 3)
 
 Dans un **second terminal** (environnement activé), lance le serveur et laisse-le tourner :
 
@@ -500,12 +588,12 @@ Dans chaque run MLflow, on trouve :
 | Metrics | `accuracy`, `f1` (validation), `test_accuracy`, `test_f1`, `train_seconds` (et `train_loss` pour CamemBERT) |
 | Artifacts | `confusion_matrix.png` (validation), `confusion_matrix_test.png` et le modèle (`model/`) |
 
-### 4.8 Makefile (optionnel)
+### 4.9 Makefile (optionnel)
 
 Le `Makefile` regroupe ces commandes (`make test`, `make repro`…). Il faut installer `make`
 (`winget install ezwinports.make`). Sans `make`, utilise les commandes ci-dessus.
 
-### 4.9 Régénérer les PDF de documentation
+### 4.10 Régénérer les PDF de documentation
 
 ```powershell
 python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.py
@@ -536,13 +624,16 @@ python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.
 | Activation du `.venv` refusée | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Lenteurs ou fichiers verrouillés | Le projet est dans OneDrive, qui synchronise `.venv` et les données. Le déplacer hors de OneDrive si besoin |
 | `dvc repro` → `ModuleNotFoundError: No module named 'mlflow'` | L'environnement n'est pas activé : DVC a pris le Python du système. Lancer `.venv\Scripts\Activate.ps1`, puis relancer |
-| Entraînement bloqué, ou `Connection refused` sur le port 5000 | Le serveur MLflow n'est pas lancé (§ 4.7) |
+| Entraînement bloqué, ou `Connection refused` sur le port 5000 | Le serveur MLflow n'est pas lancé (§ 4.8) |
 | `AttributeError: '_thread.RLock' object has no attribute '_recursion_count'` à la fin d'un script | Sans gravité : bug connu de Python 3.12.0, et le résultat est bon. Pour le faire disparaître : `winget upgrade Python.Python.3.12`, puis `python -m uv sync` |
 | `LOAD REPORT … UNEXPECTED lm_head … MISSING classifier` au chargement de CamemBERT | Normal : on remplace la tête « devine le mot » par une tête « positif/négatif », qui est entraînée ensuite |
 | `Running stage … is locked` ou `Unable to acquire lock` | Un autre `dvc repro` tourne déjà. Attendre qu'il finisse : ne jamais en lancer deux à la fois |
 | `log_model` lent (1 à 2 min) | Normal : MLflow sérialise et envoie le modèle au serveur |
 | Entraînement long coupé en route, run MLflow resté « RUNNING » | Le terminal a été fermé ou le PC s'est mis en veille. Garder le terminal ouvert et désactiver la veille pendant `dvc repro`. Relancer `dvc repro` : les étapes déjà finies sont sautées. Supprimer ensuite le run vide dans MLflow (case à cocher, puis **Delete**) |
 | `dvc repro -f une_etape` relance **tout** le pipeline (y compris CamemBERT, ~1 h) | `-f` force aussi toutes les étapes en amont. Pour forcer **une seule** étape : `dvc repro -f -s une_etape`. Ajouter `--dry` pour voir ce qui serait lancé sans rien exécuter |
+| `/health` répond 503, badge « Modèle indisponible » | Le champ `error` de `/health` donne la raison. Le plus souvent, le serveur MLflow n'était pas lancé au démarrage de l'API : le lancer, puis relancer uvicorn |
+| `{"detail": "There was an error parsing the body"}` avec curl | Le terminal n'a pas envoyé le texte en UTF-8 (accents, apostrophe `’`). Utiliser la commande PowerShell du § 4.5, Swagger (`/docs`) ou l'interface web |
+| `[Errno 10048] ... address already in use` au lancement d'uvicorn | Une API tourne déjà sur le port 8000. La fermer, ou lancer sur un autre port : `--port 8001` |
 | Les runs Optuna encombrent la liste MLflow | Dans l'interface, cliquer sur le **+** à gauche d'un run `optuna-*` pour déplier ses essais, ou filtrer avec `attributes.run_name LIKE 'optuna%'` |
 
 ---

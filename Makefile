@@ -5,7 +5,7 @@ UV ?= uv
 RUN := $(UV) run
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-all repro dag metrics push pull mlflow-ui registry rollback clean
+.PHONY: help install lint format test test-all repro dag metrics push pull mlflow-ui registry rollback api clean
 
 help: ## Affiche cette aide
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -50,6 +50,9 @@ registry: ## Affiche le registre MLflow (versions en staging et en production)
 
 rollback: ## Remet en production la version précédente du modèle
 	$(RUN) python -m src.models.register rollback
+
+api: ## Lance l'API et l'interface web sur http://127.0.0.1:8000 (MLflow doit tourner)
+	$(RUN) uvicorn src.api.main:app --port 8000
 
 clean: ## Supprime les caches Python / pytest / ruff
 	$(RUN) python -c "import pathlib, shutil; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('*') if p.name in {'__pycache__', '.pytest_cache', '.ruff_cache'} and '.venv' not in p.parts]"

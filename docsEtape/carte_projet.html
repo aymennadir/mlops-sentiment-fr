@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carte mentale du projet MLOps : sentiment Allociné</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-2: #f0f2f5;
+    --border: #e3e6ea;
+    --text: #191919;
+    --text-2: #5f6368;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.06);
+    /* phases (identité) */
+    --p1: #257de0;  /* fondations & données */
+    --p2: #f47230;  /* modélisation */
+    --p3: #00a383;  /* mise en production */
+    --p4: #6a4ce2;  /* surveillance & automatisation */
+    /* états (réservés) */
+    --done: #0a8a2a;
+    --doing: #c77700;
+    --todo: #8a8f98;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #121316;
+    --surface: #1b1d21;
+    --surface-2: #24272c;
+    --border: #2f333a;
+    --text: #efefef;
+    --text-2: #a3a8b0;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.35);
+    --p1: #338ced;
+    --p2: #e76624;
+    --p3: #00b894;
+    --p4: #9887ef;
+    --done: #2fbf55;
+    --doing: #e0a21b;
+    --todo: #8a8f98;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  /* ---------- en-tête ---------- */
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+    padding: 18px clamp(16px, 4vw, 40px);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 20;
+  }
+  header h1 { font-size: clamp(17px, 2.2vw, 22px); margin: 0; display: flex; gap: 10px; align-items: center; }
+  header h1 i { color: var(--p1); }
+  .progress { flex: 1 1 260px; min-width: 220px; }
+  .progress-label { font-size: 13px; color: var(--text-2); display: flex; justify-content: space-between; }
+  .progress-bar { height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; display: flex; gap: 2px; margin-top: 4px; }
+  .progress-bar span { height: 100%; border-radius: 99px; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    font: inherit; font-size: 13px; cursor: pointer;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 99px;
+    padding: 6px 12px; display: inline-flex; gap: 6px; align-items: center;
+  }
+  .btn:hover { border-color: var(--text-2); }
+  .btn[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
+  .btn:focus-visible, .card:focus-visible, .center:focus-visible { outline: 3px solid var(--p1); outline-offset: 2px; }
+
+  /* ---------- boucle MLOps ---------- */
+  .loop {
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px;
+    padding: 14px clamp(16px, 4vw, 40px) 0; font-size: 13px; color: var(--text-2);
+  }
+  .loop span { background: var(--surface); border: 1px solid var(--border); border-radius: 99px; padding: 4px 10px; color: var(--text); }
+  .loop i.fa-arrow-right, .loop i.fa-rotate-left { color: var(--text-2); }
+
+  /* ---------- carte ---------- */
+  main { padding: 18px clamp(12px, 3vw, 40px) 40px; }
+  .map {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px) minmax(0, 1fr);
+    gap: 18px 70px;
+    align-items: center;
+    max-width: 1400px; margin: 0 auto;
+  }
+  .col { display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 2; min-width: 0; }
+  .map > * { min-width: 0; }
+  svg.links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+  svg.links path { fill: none; stroke-width: 2.5; stroke-linecap: round; opacity: .55; transition: opacity .2s; }
+  svg.links path.dim { opacity: .12; }
+
+  .center {
+    position: relative; z-index: 2;
+    background: var(--surface); border: 2px solid var(--text);
+    border-radius: 22px; padding: 22px 18px; text-align: center;
+    box-shadow: var(--shadow); cursor: pointer;
+  }
+  .center .big { font-size: 34px; margin-bottom: 6px; }
+  .center .big i:nth-child(1) { color: var(--p2); }
+  .center h2 { margin: 0 0 6px; font-size: 19px; }
+  .center p { margin: 0; color: var(--text-2); font-size: 13px; }
+  .center .score { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .center .score div { background: var(--surface-2); border-radius: 12px; padding: 8px 4px; }
+  .center .score b { display: block; font-size: 20px; }
+  .center .score small { color: var(--text-2); font-size: 11px; }
+
+  .card {
+    position: relative;
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 5px solid var(--phase);
+    border-radius: 14px; padding: 12px 14px;
+    box-shadow: var(--shadow); cursor: pointer; text-align: left;
+    font: inherit; color: inherit; width: 100%;
+    transition: transform .15s, opacity .2s, box-shadow .15s;
+  }
+  .card:hover { transform: translateY(-2px); }
+  .card.dim { opacity: .3; }
+  .card.active { box-shadow: 0 0 0 3px var(--phase), var(--shadow); }
+  .card-head { display: flex; align-items: center; gap: 10px; }
+  .num {
+    flex: none; width: 34px; height: 34px; border-radius: 10px;
+    display: grid; place-items: center; font-size: 15px;
+    background: color-mix(in srgb, var(--phase) 15%, transparent); color: var(--phase);
+  }
+  .card-title { flex: 1; min-width: 0; }
+  .card-title small { color: var(--text-2); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .card-title strong { display: block; font-size: 15px; }
+  .badge { flex: none; font-size: 11px; font-weight: 600; border-radius: 99px; padding: 3px 8px; display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+  .badge.done  { color: var(--done);  background: color-mix(in srgb, var(--done) 14%, transparent); }
+  .badge.doing { color: var(--doing); background: color-mix(in srgb, var(--doing) 16%, transparent); }
+  .badge.todo  { color: var(--todo);  background: color-mix(in srgb, var(--todo) 16%, transparent); }
+  .leaves { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .leaf { font-size: 12px; background: var(--surface-2); border-radius: 8px; padding: 3px 8px; display: inline-flex; gap: 6px; align-items: center; }
+  .leaf i { color: var(--phase); font-size: 11px; }
+
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin: 26px auto 0; font-size: 13px; color: var(--text-2); max-width: 1000px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+
+  /* ---------- panneau de détail ---------- */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 30; }
+  .overlay.open { opacity: 1; pointer-events: auto; }
+  aside {
+    position: fixed; top: 0; right: 0; height: 100%; width: min(480px, 100%);
+    background: var(--surface); border-left: 1px solid var(--border);
+    transform: translateX(100%); transition: transform .25s ease; z-index: 31;
+    display: flex; flex-direction: column; box-shadow: var(--shadow);
+  }
+  aside.open { transform: none; }
+  .panel-head { padding: 18px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: flex-start; border-top: 5px solid var(--phase, var(--text)); }
+  .panel-head h3 { margin: 0; font-size: 18px; }
+  .panel-head .close { margin-left: auto; }
+  .panel-body { padding: 4px 20px 30px; overflow-y: auto; }
+  .panel-body h4 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-2); display: flex; gap: 8px; align-items: center; }
+  .panel-body p, .panel-body li { font-size: 14px; }
+  .panel-body ul { margin: 0; padding-left: 18px; }
+  .panel-body code, .panel-body pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
+  .panel-body code { background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+  .panel-body pre { background: var(--surface-2); padding: 10px 12px; border-radius: 10px; overflow-x: auto; margin: 0; white-space: pre; }
+  .result { background: color-mix(in srgb, var(--phase, var(--p1)) 10%, transparent); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tags span { font-size: 12px; border: 1px solid var(--border); border-radius: 99px; padding: 2px 9px; }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1000px) {
+    .map { grid-template-columns: 1fr; gap: 14px; }
+    .center { order: -1; }
+    svg.links { display: none; }
+    .col { padding-left: 14px; border-left: 3px dashed var(--border); }
+    aside { top: auto; bottom: 0; height: 85%; width: 100%; border-left: 0; border-top: 1px solid var(--border); border-radius: 18px 18px 0 0; transform: translateY(100%); }
+    aside.open { transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> Projet MLOps : sentiment des avis Allociné</h1>
+  <div class="progress" aria-label="Avancement du projet">
+    <div class="progress-label"><span id="progress-text"></span><span id="progress-pct"></span></div>
+    <div class="progress-bar" id="progress-bar"></div>
+  </div>
+  <div class="tools" role="group" aria-label="Filtrer les étapes">
+    <button class="btn" data-filter="all" aria-pressed="true"><i class="fa-solid fa-layer-group"></i> Tout</button>
+    <button class="btn" data-filter="done" aria-pressed="false"><i class="fa-solid fa-circle-check"></i> Fait</button>
+    <button class="btn" data-filter="doing" aria-pressed="false"><i class="fa-solid fa-spinner"></i> En cours</button>
+    <button class="btn" data-filter="todo" aria-pressed="false"><i class="fa-regular fa-clock"></i> À venir</button>
+    <button class="btn" id="theme" aria-label="Changer de thème"><i class="fa-solid fa-moon"></i></button>
+  </div>
+</header>
+
+<div class="loop" aria-label="Le cycle de vie MLOps">
+  <span><i class="fa-solid fa-database"></i> Données versionnées</span><i class="fa-solid fa-arrow-right"></i>
+  <span><i class="fa-solid fa-brain"></i> Entraînement traçable</span><i class="fa-solid fa-arrow-right"></i>
+  <span><i class="fa-solid fa-trophy"></i> Choix du meilleur</span><i class="fa-solid fa-arrow-right"></i>
+  <span><i class="fa-solid fa-rocket"></i> Production</span><i class="fa-solid fa-arrow-right"></i>
+  <span><i class="fa-solid fa-eye"></i> Surveillance</span><i class="fa-solid fa-arrow-right"></i>
+  <span><i class="fa-solid fa-rotate"></i> Réentraînement</span><i class="fa-solid fa-rotate-left" title="et on recommence"></i>
+</div>
+
+<main>
+  <div class="map" id="map">
+    <svg class="links" id="links" aria-hidden="true"></svg>
+    <div class="col" id="col-left"></div>
+    <div class="center" id="center" tabindex="0" role="button" aria-label="Présentation du projet">
+      <div class="big"><i class="fa-solid fa-film"></i> <i class="fa-solid fa-face-smile" style="color:var(--done)"></i><i class="fa-solid fa-face-frown" style="color:#d04040"></i></div>
+      <h2>Classer un avis de film :<br>positif ou négatif ?</h2>
+      <p>Le but n'est pas seulement le modèle : c'est gérer <b>tout son cycle de vie</b>, comme en entreprise.</p>
+      <div class="score">
+        <div><b>0,916</b><small>F1 test · baseline</small></div>
+        <div><b>0,935</b><small>F1 test · meilleur CamemBERT</small></div>
+      </div>
+    </div>
+    <div class="col" id="col-right"></div>
+  </div>
+
+  <div class="legend">
+    <span><i class="dot" style="background:var(--p1)"></i> Fondations &amp; données</span>
+    <span><i class="dot" style="background:var(--p2)"></i> Modélisation</span>
+    <span><i class="dot" style="background:var(--p3)"></i> Mise en production</span>
+    <span><i class="dot" style="background:var(--p4)"></i> Surveillance &amp; automatisation</span>
+    <span><i class="fa-solid fa-hand-pointer"></i> Clique sur une étape pour le détail</span>
+  </div>
+</main>
+
+<div class="overlay" id="overlay"></div>
+<aside id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+  <div class="panel-head">
+    <span class="num" id="panel-num"></span>
+    <div><small id="panel-phase" style="color:var(--text-2);font-size:12px"></small><h3 id="panel-title"></h3><div id="panel-badge"></div></div>
+    <button class="btn close" id="close" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+  <div class="panel-body" id="panel-body"></div>
+</aside>
+
+<script>
+const PHASES = {
+  p1: "Fondations & données",
+  p2: "Modélisation",
+  p3: "Mise en production",
+  p4: "Surveillance & automatisation",
+};
+const STATUS = {
+  done:  { label: "Fait",     icon: "fa-solid fa-circle-check" },
+  doing: { label: "En cours", icon: "fa-solid fa-spinner fa-spin-pulse" },
+  todo:  { label: "À venir",  icon: "fa-regular fa-clock" },
+};
+
+const STEPS = [
+  {
+    n: 1, phase: "p1", status: "done", icon: "fa-solid fa-seedling", title: "Initialisation",
+    leaves: [["fa-brands fa-git-alt", "Git"], ["fa-solid fa-box", "uv + Python 3.12"], ["fa-solid fa-database", "DVC"], ["fa-solid fa-sliders", "params.yaml"], ["fa-solid fa-vial", "ruff + pytest"]],
+    what: "On prépare un environnement propre et reproductible avant d'écrire la moindre ligne de ML.",
+    why: "Même code + mêmes données + mêmes paramètres + même environnement = même modèle. Sans ça, impossible de reproduire un résultat ou de travailler à plusieurs.",
+    points: [
+      "<b>Git</b> pour le code, avec un <code>.gitignore</code> : jamais de données, de secrets ou de <code>.venv</code>.",
+      "<b>uv</b> fige les versions exactes des dépendances dans <code>uv.lock</code> (PyTorch en version CPU).",
+      "<b>DVC</b> versionne les gros fichiers. Un remote local, <code>dvc-storage/</code>, simule un stockage cloud.",
+      "<b>params.yaml</b> contient <i>tous</i> les réglages : aucune valeur en dur dans le code.",
+    ],
+    files: ["pyproject.toml", "uv.lock", "params.yaml", "src/config.py", ".gitignore"],
+    cmd: ".venv\\Scripts\\Activate.ps1\npython -m uv sync",
+    tools: ["Git", "uv", "DVC", "ruff", "pytest"],
+  },
+  {
+    n: 2, phase: "p1", status: "done", icon: "fa-solid fa-filter", title: "Pipeline de données",
+    leaves: [["fa-solid fa-download", "download"], ["fa-solid fa-broom", "prepare"], ["fa-solid fa-shield-halved", "anti-fuite"], ["fa-solid fa-diagram-next", "dvc.yaml"]],
+    what: "On télécharge les 200 000 avis Allociné, on les nettoie et on fabrique 3 jeux : train, val et test.",
+    why: "Un modèle ne vaut que par ses données. Le pipeline DVC ne relance que ce qui a changé, et chaque version des données est retrouvable.",
+    points: [
+      "<code>download</code> : récupère Allociné depuis Hugging Face et écrit un fichier Parquet par split.",
+      "<code>prepare</code> nettoie les espaces, retire les avis trop courts et les doublons.",
+      "<b>Anti-fuite</b> : 45 avis présents dans deux splits ont été retirés. Sinon, le test « tricherait ».",
+      "<b>Échantillonnage stratifié</b> : 20 000 / 2 000 / 4 000 avis, environ 50 % de positifs partout.",
+    ],
+    files: ["src/data/download.py", "src/data/prepare.py", "dvc.yaml", "dvc.lock", "reports/data_stats.json"],
+    cmd: "dvc repro\ndvc dag\ndvc push",
+    result: "Démo jury : on change <code>n_train</code>, puis <code>dvc repro</code> → seul <code>prepare</code> est relancé.",
+    tools: ["DVC", "Hugging Face Datasets", "pandas"],
+  },
+  {
+    n: 3, phase: "p2", status: "done", icon: "fa-solid fa-brain", title: "Entraînement + MLflow",
+    leaves: [["fa-solid fa-calculator", "Baseline TF-IDF"], ["fa-solid fa-robot", "CamemBERT"], ["fa-solid fa-flask", "évaluation test"], ["fa-solid fa-chart-column", "MLflow"]],
+    what: "On entraîne deux modèles et on enregistre tout dans MLflow : paramètres, scores, matrices de confusion et modèles.",
+    why: "La baseline donne le score à battre. CamemBERT comprend le contexte (« pas mauvais du tout »). Un modèle lourd n'a d'intérêt que s'il bat clairement la baseline.",
+    points: [
+      "<b>Baseline</b> : TF-IDF + régression logistique, entraînée en 7 secondes.",
+      "<b>CamemBERT</b> : fine-tuning sur CPU (3 000 avis, 1 époque, environ 33 minutes).",
+      "<b>evaluate</b> recharge les modèles <i>depuis MLflow</i>, comme le fera l'API, et les note sur le test.",
+      "Les <b>fiches de run</b> (<code>models/*.json</code>) relient DVC et MLflow.",
+    ],
+    files: ["src/models/train_baseline.py", "src/models/train_transformer.py", "src/models/evaluate.py", "src/models/metrics.py", "reports/evaluation.json"],
+    cmd: "mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000\ndvc repro",
+    result: "F1 sur le test : baseline <b>0,907</b>, CamemBERT <b>0,935</b> (+2,7 points avec 7 fois moins d'avis).",
+    tools: ["scikit-learn", "transformers", "PyTorch", "MLflow"],
+  },
+  {
+    n: 4, phase: "p2", status: "done", icon: "fa-solid fa-sliders", title: "Optuna",
+    leaves: [["fa-solid fa-magnifying-glass-chart", "30 essais baseline"], ["fa-solid fa-robot", "4 essais CamemBERT"], ["fa-solid fa-sitemap", "runs parent/enfants"], ["fa-solid fa-ranking-star", "bonus : 7 algorithmes"]],
+    what: "Optuna cherche automatiquement les meilleurs réglages (C, learning rate…) au lieu de les choisir à la main.",
+    why: "Optuna apprend des essais précédents (algorithme TPE) : il trouve mieux, plus vite, et de façon reproductible grâce à la graine fixe. On ne juge que sur la validation : le test reste caché.",
+    points: [
+      "Baseline : F1 de validation de <b>0,924 → 0,931</b>. C est le réglage le plus important (60 %).",
+      "CamemBERT : <b>lr = 4e-5, paquets de 8</b>. Les essais portent sur 500 avis pour tenir sur CPU.",
+      "On recopie les meilleurs réglages dans <code>params.yaml</code>, puis <code>dvc repro</code> réentraîne.",
+      "<b>Bonus</b> : comparaison avec un arbre de décision, une Random Forest, Naive Bayes, un SVM, un KNN et K-means, pour prouver le choix de la régression logistique.",
+    ],
+    result: "F1 test : baseline <b>0,907 → 0,916</b>. CamemBERT : pas de gain (0,935 → 0,930), car des réglages trouvés sur 500 avis ne se transfèrent pas à 3 000. Comparaison : la régression logistique (0,931) bat l'arbre de décision (0,737), la Random Forest (0,883), le KNN (0,839) et K-means (0,484).",
+    files: ["src/models/tune.py", "src/models/compare_models.py", "reports/tuning_*.json", "reports/comparison.png"],
+    cmd: "dvc repro tune_baseline\ndvc repro tune_transformer\npython -m src.models.compare_models",
+    tools: ["Optuna", "MLflow"],
+  },
+  {
+    n: 5, phase: "p2", status: "todo", icon: "fa-solid fa-tags", title: "Model Registry",
+    leaves: [["fa-solid fa-box-archive", "versions"], ["fa-solid fa-flag", "staging"], ["fa-solid fa-crown", "production"], ["fa-solid fa-clock-rotate-left", "rollback"]],
+    what: "On enregistre les modèles dans le registre MLflow et on désigne lequel est « en production ».",
+    why: "L'API ne doit pas dépendre d'un fichier précis. Elle demande « le modèle production ». Changer de modèle, ou revenir en arrière, se fait alors sans toucher au code.",
+    points: [
+      "Chaque modèle devient une <b>version</b> du modèle <code>allocine-sentiment</code>.",
+      "On donne l'alias <b>staging</b> au candidat, puis <b>production</b> au meilleur selon le F1 de test.",
+      "<b>Rollback</b> : il suffit de déplacer l'alias vers l'ancienne version.",
+    ],
+    files: ["src/models/register.py (à venir)"],
+    tools: ["MLflow Model Registry"],
+  },
+  {
+    n: 6, phase: "p3", status: "todo", icon: "fa-solid fa-bolt", title: "API FastAPI",
+    leaves: [["fa-solid fa-paper-plane", "/predict"], ["fa-solid fa-heart-pulse", "/health"], ["fa-solid fa-gauge", "/metrics"], ["fa-solid fa-display", "interface web"]],
+    what: "Une API web qui reçoit un avis et renvoie « positif/négatif » avec un score de confiance.",
+    why: "Un modèle qui reste dans un notebook ne sert à personne. L'API permet à n'importe quelle application de l'utiliser.",
+    points: [
+      "<code>/predict</code> : texte en entrée, étiquette et probabilité en sortie (validées par Pydantic).",
+      "<code>/health</code> : l'API et le modèle sont-ils prêts ? Quelle version tourne ?",
+      "<code>/metrics</code> : compteurs et temps de réponse, lus par Prometheus.",
+      "<b>Interface web moderne</b> : Font Awesome, responsive, mode sombre, historique. Swagger reste sur <code>/docs</code>.",
+    ],
+    files: ["src/api/ (à venir)", "src/api/static/ (interface web)"],
+    tools: ["FastAPI", "Pydantic", "Uvicorn", "Font Awesome"],
+  },
+  {
+    n: 7, phase: "p3", status: "todo", icon: "fa-brands fa-docker", title: "Docker + docker-compose",
+    leaves: [["fa-brands fa-docker", "image API"], ["fa-solid fa-cubes", "4 services"], ["fa-solid fa-key", ".env"]],
+    what: "Tout le système se lance en une commande, sur n'importe quelle machine.",
+    why: "Fini « ça marche sur ma machine » : chaque service tourne dans un conteneur identique partout.",
+    points: [
+      "<b>api</b> : FastAPI avec le modèle de production.",
+      "<b>mlflow</b> : suivi des expériences et registre.",
+      "<b>prometheus</b> et <b>grafana</b> : la surveillance.",
+      "Les secrets (mot de passe Grafana…) viennent de <code>.env</code>, jamais de Git.",
+    ],
+    cmd: "docker compose up -d",
+    tools: ["Docker", "docker-compose"],
+  },
+  {
+    n: 8, phase: "p4", status: "todo", icon: "fa-solid fa-chart-line", title: "Monitoring",
+    leaves: [["fa-solid fa-fire", "Prometheus"], ["fa-solid fa-table-cells-large", "Grafana"], ["fa-solid fa-magnifying-glass", "Evidently"]],
+    what: "On surveille l'API (trafic, latence, erreurs) et les données reçues (ressemblent-elles à l'entraînement ?).",
+    why: "Un modèle se dégrade en silence quand le monde change. Il faut le voir avant les utilisateurs.",
+    points: [
+      "<b>Prometheus</b> collecte les métriques de <code>/metrics</code>.",
+      "<b>Grafana</b> les affiche dans des tableaux de bord.",
+      "<b>Evidently</b> compare les nouvelles données aux données d'entraînement (rapport de drift).",
+    ],
+    tools: ["Prometheus", "Grafana", "Evidently AI"],
+  },
+  {
+    n: 9, phase: "p4", status: "todo", icon: "fa-solid fa-rotate", title: "Drift + réentraînement auto",
+    leaves: [["fa-brands fa-twitter", "tweets FR"], ["fa-solid fa-triangle-exclamation", "seuil 50 %"], ["fa-solid fa-arrows-spin", "réentraînement"]],
+    what: "On simule un changement de données (des tweets au lieu d'avis de films) et le système se réentraîne tout seul.",
+    why: "C'est le cœur du MLOps : la boucle se referme sans intervention humaine.",
+    points: [
+      "Données « nouvelles » : tweets français (<code>cardiffnlp/tweet_sentiment_multilingual</code>).",
+      "Si plus de 50 % des indicateurs dérivent → alerte de drift.",
+      "Puis <code>dvc repro</code> → nouvelle version dans le registre → promotion si elle est meilleure.",
+    ],
+    tools: ["Evidently AI", "DVC", "MLflow"],
+  },
+  {
+    n: 10, phase: "p4", status: "todo", icon: "fa-brands fa-github", title: "CI GitHub Actions",
+    leaves: [["fa-solid fa-spell-check", "ruff"], ["fa-solid fa-vial-circle-check", "pytest"], ["fa-brands fa-docker", "docker build"]],
+    what: "À chaque push, GitHub vérifie automatiquement le style, les tests et la construction de l'image Docker.",
+    why: "On ne casse jamais <code>main</code> sans le savoir : la qualité est vérifiée par une machine, pas par la mémoire.",
+    points: [
+      "<b>ruff</b> : style et erreurs courantes.",
+      "<b>pytest</b> : les tests automatiques (23 aujourd'hui).",
+      "<b>docker build</b> : l'image se construit toujours.",
+    ],
+    tools: ["GitHub Actions"],
+  },
+  {
+    n: 11, phase: "p4", status: "todo", icon: "fa-solid fa-book-open", title: "README final",
+    leaves: [["fa-solid fa-sitemap", "schéma Mermaid"], ["fa-solid fa-terminal", "commandes démo"], ["fa-solid fa-trophy", "résultats"]],
+    what: "La documentation finale : architecture, résultats et commandes de démo pour le jury.",
+    why: "Un projet qu'on ne sait pas lancer n'existe pas.",
+    points: [
+      "Schéma d'architecture en Mermaid (affiché directement par GitHub).",
+      "Commandes de démo pas à pas.",
+      "Tableau final des résultats et choix justifiés.",
+    ],
+    files: ["README.md"],
+    tools: ["Markdown", "Mermaid"],
+  },
+];
+
+const LEFT = [1, 2, 3, 4, 5];   // construire le modèle
+const RIGHT = [6, 7, 8, 9, 10, 11]; // le servir et le surveiller
+
+const $ = (sel) => document.querySelector(sel);
+
+function badge(status) {
+  const s = STATUS[status];
+  return `<span class="badge ${status}"><i class="${s.icon}"></i> ${s.label}</span>`;
+}
+
+function cardHTML(step) {
+  const leaves = step.leaves.map(([icon, text]) => `<span class="leaf"><i class="${icon}"></i>${text}</span>`).join("");
+  return `
+    <button class="card" data-n="${step.n}" data-status="${step.status}" style="--phase:var(--${step.phase})"
+            aria-label="Étape ${step.n} : ${step.title}, ${STATUS[step.status].label}">
+      <div class="card-head">
+        <span class="num"><i class="${step.icon}"></i></span>
+        <span class="card-title"><small>Étape ${step.n}</small><strong>${step.title}</strong></span>
+        ${badge(step.status)}
+      </div>
+      <div class="leaves">${leaves}</div>
+    </button>`;
+}
+
+function render() {
+  const byN = Object.fromEntries(STEPS.map((s) => [s.n, s]));
+  $("#col-left").innerHTML = LEFT.map((n) => cardHTML(byN[n])).join("");
+  $("#col-right").innerHTML = RIGHT.map((n) => cardHTML(byN[n])).join("");
+
+  // barre d'avancement
+  const count = (st) => STEPS.filter((s) => s.status === st).length;
+  const done = count("done"), doing = count("doing"), total = STEPS.length;
+  $("#progress-text").textContent = `${done} étapes faites · ${doing} en cours · ${total - done - doing} à venir`;
+  $("#progress-pct").textContent = `${Math.round(((done + doing / 2) / total) * 100)} %`;
+  $("#progress-bar").innerHTML =
+    `<span style="width:${(done / total) * 100}%;background:var(--done)"></span>` +
+    `<span style="width:${(doing / total) * 100}%;background:var(--doing)"></span>`;
+}
+
+// ---- liens courbes centre → étapes (recalculés à chaque changement de taille) ----
+function drawLinks() {
+  const svg = $("#links");
+  const map = $("#map").getBoundingClientRect();
+  const c = $("#center").getBoundingClientRect();
+  if (getComputedStyle(svg).display === "none") return;
+  let paths = "";
+  document.querySelectorAll(".card").forEach((card) => {
+    const r = card.getBoundingClientRect();
+    const isLeft = r.right < c.left;
+    const x1 = (isLeft ? c.left : c.right) - map.left;
+    const y1 = c.top + c.height / 2 - map.top;
+    const x2 = (isLeft ? r.right : r.left) - map.left;
+    const y2 = r.top + r.height / 2 - map.top;
+    const mx = (x1 + x2) / 2;
+    const step = STEPS.find((s) => s.n === +card.dataset.n);
+    const dim = card.classList.contains("dim") ? "dim" : "";
+    paths += `<path class="${dim}" stroke="var(--${step.phase})" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`;
+  });
+  svg.innerHTML = paths;
+}
+
+// ---- filtres ----
+function applyFilter(filter) {
+  document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.filter === filter));
+  document.querySelectorAll(".card").forEach((card) => {
+    card.classList.toggle("dim", filter !== "all" && card.dataset.status !== filter);
+  });
+  drawLinks();
+}
+
+// ---- panneau de détail ----
+let lastFocus = null;
+function openPanel(step) {
+  lastFocus = document.activeElement;
+  const panel = $("#panel");
+  panel.style.setProperty("--phase", `var(--${step.phase})`);
+  $("#panel-num").innerHTML = `<i class="${step.icon}"></i>`;
+  $("#panel-num").style.setProperty("--phase", `var(--${step.phase})`);
+  $("#panel-phase").textContent = `Étape ${step.n} · ${PHASES[step.phase]}`;
+  $("#panel-title").textContent = step.title;
+  $("#panel-badge").innerHTML = badge(step.status);
+  const section = (icon, title, html) => `<h4><i class="${icon}"></i> ${title}</h4>${html}`;
+  let body = section("fa-solid fa-circle-info", "Ce qu'on fait", `<p>${step.what}</p>`);
+  body += section("fa-solid fa-lightbulb", "Pourquoi", `<p>${step.why}</p>`);
+  body += section("fa-solid fa-list-check", "En détail", `<ul>${step.points.map((p) => `<li>${p}</li>`).join("")}</ul>`);
+  if (step.result) body += section("fa-solid fa-trophy", "Résultat", `<div class="result">${step.result}</div>`);
+  if (step.files) body += section("fa-regular fa-file-code", "Fichiers", `<div class="tags">${step.files.map((f) => `<span>${f}</span>`).join("")}</div>`);
+  if (step.cmd) body += section("fa-solid fa-terminal", "Commandes", `<pre>${step.cmd}</pre>`);
+  body += section("fa-solid fa-toolbox", "Outils", `<div class="tags">${step.tools.map((t) => `<span>${t}</span>`).join("")}</div>`);
+  $("#panel-body").innerHTML = body;
+  panel.classList.add("open");
+  $("#overlay").classList.add("open");
+  document.querySelectorAll(".card").forEach((c) => c.classList.toggle("active", +c.dataset.n === step.n));
+  $("#close").focus();
+}
+function openIntro() {
+  openPanel({
+    n: "0", phase: "p1", status: "doing", icon: "fa-solid fa-film", title: "Le projet en bref",
+    what: "Classer des avis de films français (Allociné) en positif ou négatif, puis mettre ce modèle en production, le surveiller et le réentraîner automatiquement quand les données changent.",
+    why: "En entreprise, 80 % du travail ML est autour du modèle : données, traçabilité, déploiement, surveillance. Ce projet montre toute cette chaîne.",
+    points: [
+      "<b>Données</b> : 200 000 avis Allociné, versionnés avec DVC.",
+      "<b>Modèles</b> : une baseline rapide et CamemBERT, un Transformer français.",
+      "<b>Traçabilité</b> : chaque entraînement est enregistré dans MLflow.",
+      "<b>Production</b> : une API FastAPI dans Docker, surveillée par Prometheus, Grafana et Evidently.",
+      "<b>Automatisation</b> : réentraînement en cas de drift et CI GitHub Actions.",
+    ],
+    result: "Meilleur modèle aujourd'hui : CamemBERT, F1 de <b>0,935</b> sur 4 000 avis de test.",
+    tools: ["Python 3.12", "DVC", "MLflow", "Optuna", "FastAPI", "Docker", "Prometheus", "Grafana", "Evidently", "GitHub Actions"],
+  });
+  $("#panel-phase").textContent = "Vue d'ensemble";
+}
+function closePanel() {
+  $("#panel").classList.remove("open");
+  $("#overlay").classList.remove("open");
+  document.querySelectorAll(".card.active").forEach((c) => c.classList.remove("active"));
+  if (lastFocus) lastFocus.focus();
+}
+
+// ---- thème ----
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("#theme").innerHTML = `<i class="fa-solid fa-${theme === "dark" ? "sun" : "moon"}"></i>`;
+  localStorage.setItem("carte-theme", theme);
+}
+
+// ---- démarrage ----
+render();
+setTheme(localStorage.getItem("carte-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+document.querySelectorAll(".card").forEach((card) =>
+  card.addEventListener("click", () => openPanel(STEPS.find((s) => s.n === +card.dataset.n))));
+$("#center").addEventListener("click", openIntro);
+$("#center").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openIntro(); } });
+document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => applyFilter(b.dataset.filter)));
+$("#theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+$("#close").addEventListener("click", closePanel);
+$("#overlay").addEventListener("click", closePanel);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePanel(); });
+new ResizeObserver(drawLinks).observe($("#map"));
+window.addEventListener("load", drawLinks);
+</script>
+</body>
+</html>

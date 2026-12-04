@@ -14,6 +14,9 @@ données versionnées → entraînement traçable → choix du meilleur modèle
 
 > 📄 Les étapes 1 et 2 ont un compte rendu détaillé en PDF dans [`docsEtape/`](docsEtape/).
 > À partir de l'étape 3, tout est expliqué directement dans ce README.
+>
+> 🗺️ Vue d'ensemble interactive : [`docsEtape/carte_projet.html`](docsEtape/carte_projet.html)
+> (carte mentale des 11 étapes, à ouvrir dans un navigateur).
 
 ---
 
@@ -24,7 +27,7 @@ données versionnées → entraînement traçable → choix du meilleur modèle
 | 1 | Initialisation : Git, environnement, DVC, structure | ✅ Fait ([PDF](docsEtape/Etape1_Initialisation.pdf)) |
 | 2 | Pipeline de données + `dvc.yaml` | ✅ Fait ([PDF](docsEtape/Etape2_Pipeline_Donnees.pdf)) |
 | 3 | Entraînement baseline + CamemBERT avec MLflow | ✅ Fait (voir ci-dessous) |
-| 4 | Recherche d'hyperparamètres avec Optuna | ⏳ |
+| 4 | Recherche d'hyperparamètres avec Optuna + comparaison d'algorithmes | ✅ Fait (voir ci-dessous) |
 | 5 | Model Registry MLflow (staging → production) | ⏳ |
 | 6 | API FastAPI (`/predict`, `/health`, `/metrics`) | ⏳ |
 | 7 | Docker + docker-compose | ⏳ |
@@ -101,7 +104,8 @@ data/processed/ ──► [train_baseline]    ──► models/baseline.json    
 - `models/baseline.json` et `models/transformer.json` sont les **fiches de run**. Chacune
   contient l'identifiant du run MLflow et l'adresse du modèle. Elles relient DVC et MLflow.
 
-**Résultats :**
+**Résultats de l'étape 3** (avec les réglages choisis à la main ; voir l'étape 4 pour la
+suite) :
 
 | Modèle | Accuracy val | F1 val | Accuracy **test** | F1 **test** | Temps d'entraînement |
 |---|---|---|---|---|---|
@@ -116,6 +120,124 @@ data/processed/ ──► [train_baseline]    ──► models/baseline.json    
 - La baseline reste très bonne pour son coût. C'est exactement pour comparer ce genre de
   compromis qu'on trace tout dans MLflow.
 
+### Étape 4 : chercher les meilleurs réglages avec Optuna
+
+À l'étape 3, les réglages (C, learning rate…) étaient choisis « à la main ». Optuna les
+cherche automatiquement :
+
+```
+          ┌──────────── Optuna propose des réglages (algorithme TPE) ◄────────────┐
+          ▼                                                                        │
+  entraîner sur train ──► mesurer le F1 sur val ──► run enfant dans MLflow ──► score
+                                                                                   
+  après N essais ──► reports/tuning_*.json (meilleurs réglages)
+                 ──► on les recopie dans params.yaml ──► dvc repro réentraîne
+```
+
+- **Optuna n'essaie pas tout au hasard.** Il retient les essais qui ont bien marché et
+  propose ensuite des réglages proches (algorithme TPE). La graine est fixée : avec le même
+  `params.yaml`, il propose les mêmes essais.
+- **On ne regarde que la validation.** Le jeu de test reste caché jusqu'à l'évaluation
+  finale, sinon on « tricherait » en choisissant les réglages qui marchent sur le test.
+- **Les espaces de recherche** (bornes de C, du learning rate…) sont dans `params.yaml`,
+  section `optuna`.
+
+**Le fichier :** `src/models/tune.py`, qui sert pour les deux modèles.
+- `python -m src.models.tune baseline` : 30 essais sur C, `max_features` et `ngram_max`.
+- `python -m src.models.tune transformer` : 4 essais sur le learning rate et la taille des
+  paquets.
+  - Chaque essai est un fine-tuning complet. Pour tenir sur CPU, les essais n'utilisent que
+    500 avis, au lieu de 3 000 pour l'entraînement final.
+  - C'est l'alternative légère : 4 essais sur 3 000 avis prendraient plus de 2 heures.
+
+**Dans MLflow :**
+- chaque recherche crée un run parent, `optuna-baseline` ou `optuna-transformer` ;
+- en dessous, il y a un run enfant par essai, avec ses réglages et son F1 ;
+- le parent contient deux graphiques :
+  - `optimization_history.png` : le score essai après essai ;
+  - `param_importances.png` : les réglages qui comptent le plus.
+
+**Résultats de la recherche** (F1 sur la validation) :
+
+| Modèle | Avant (réglages à la main) | Meilleurs réglages trouvés | F1 avant → après |
+|---|---|---|---|
+| Baseline (30 essais, 13 min) | C = 1, 50 000 mots | **C = 2,79**, **24 778 mots**, bigrammes | 0,924 → **0,931** |
+| CamemBERT (4 essais sur 500 avis, 40 min) | lr = 5e-5, paquets de 16 | **lr = 4e-5**, **paquets de 8** | 0,861 → **0,890** |
+
+**Ce qu'on en retient :**
+- **Baseline :**
+  - un C plus grand, c'est-à-dire moins de régularisation, aide ;
+  - 25 000 mots suffisent ;
+  - les trigrammes n'apportent rien et rendent l'entraînement 5 fois plus lent.
+  - Le graphique `param_importances.png` montre l'importance de chaque réglage : **C compte
+    pour 60 %**, `ngram_max` pour 33 % et `max_features` pour seulement 8 %.
+  - Le graphique `optimization_history.png` montre que le score plafonne **dès le 10ᵉ
+    essai**. Les 20 suivants ne gagnent que 0,002 point. 10 à 15 essais auraient suffi.
+- **CamemBERT :**
+  - un learning rate trop faible (1e-5) apprend à peine en une époque (F1 0,74) ;
+  - des paquets de 8 donnent 2 fois plus de pas d'entraînement, ce qui aide quand il y a
+    peu de données.
+
+**Réentraînement avec les meilleurs réglages** (scores sur le **test**, 4 000 avis) :
+
+| Modèle | F1 test avant Optuna | F1 test après Optuna | Écart | Temps d'entraînement |
+|---|---|---|---|---|
+| Baseline | 0,907 | **0,916** | **+0,9 point** ✅ | 9 s |
+| CamemBERT | 0,935 | 0,930 | −0,45 point | 52 min (contre 33 min avant) |
+
+- **Baseline : Optuna a vraiment aidé.**
+  - En validation, on retrouve exactement le score de l'essai n°28 : le résultat est
+    reproductible.
+  - Sur le test, que la recherche n'a jamais vu, le gain se confirme : +0,9 point.
+- **CamemBERT : pas de gain. C'est un résultat honnête, et il est instructif.**
+  - Les réglages ont été cherchés sur **500 avis**, mais le modèle final s'entraîne sur
+    **3 000**. Avec peu de données, des paquets de 8 aident, parce qu'ils donnent plus de pas
+    d'entraînement. Avec 3 000 avis, cet avantage disparaît et l'entraînement est 1,6 fois
+    plus lent.
+  - L'écart (−0,45 point sur 4 000 avis) reste dans la marge du hasard : les deux versions
+    se valent.
+  - **Leçon : des réglages trouvés sur un petit échantillon ne se transfèrent pas toujours.**
+    Il faut les vérifier sur le jeu de test, et c'est exactement ce que fait le pipeline.
+- **Les deux versions de CamemBERT sont gardées dans MLflow.** À l'étape 5, le registre de
+  modèles permettra de mettre en production la meilleure.
+
+**Les deux étapes de recherche ne sont pas reliées automatiquement aux entraînements.**
+- On recopie les meilleurs réglages dans `params.yaml` **à la main**. C'est une décision
+  humaine, et elle est visible dans Git.
+- Les étapes `tune_*` ne dépendent que des réglages **fixes**. Recopier les résultats ne
+  relance donc pas la recherche : seuls les entraînements sont refaits.
+
+### Bonus : pourquoi la régression logistique, et pas un arbre de décision ?
+
+On a vérifié avec de vraies mesures, grâce à `src/models/compare_models.py` (étape DVC
+`compare_models`) :
+- **7 algorithmes** reçoivent **exactement les mêmes vecteurs TF-IDF** que la baseline ;
+  seul le classifieur change ;
+- ils sont notés sur la validation ;
+- tout est enregistré dans MLflow, sous un run parent `comparaison-algos`.
+
+![Comparaison des algorithmes](reports/comparison.png)
+
+| Algorithme | F1 val | Temps (entraînement + prédiction) | Pourquoi ce résultat |
+|---|---|---|---|
+| **Régression logistique** | **0,931** | 0,5 s | Un poids par mot, puis une somme : c'est exactement la forme du problème |
+| SVM linéaire | 0,927 | 0,3 s | Aussi linéaire, donc presque aussi bon |
+| Naive Bayes | 0,912 | 0,02 s | Ultra-rapide, mais il suppose que les mots sont indépendants |
+| Random Forest | 0,883 | 12 s | 100 arbres font mieux qu'un seul, mais restent derrière les modèles linéaires, pour 25 fois plus de temps |
+| KNN | 0,839 | 2 s | N'apprend rien. Il compare chaque avis aux 20 000 avis d'entraînement : lent à prédire, et les « distances » marchent mal avec 25 000 colonnes |
+| Arbre de décision | 0,737 | 30 s | Une question sur **un mot à la fois** : il apprend les avis par cœur (surapprentissage) et généralise mal |
+| K-means | 0,484 | 1 s | **Non supervisé** : il n'utilise pas les étiquettes et regroupe les avis par sujet, pas par sentiment. Il fait moins bien que le hasard (0,5) |
+
+Le temps indiqué ne compte que le classifieur. Le calcul des vecteurs TF-IDF, commun à
+tous (environ 8 s), n'est pas inclus.
+
+**Conclusion pour le jury :**
+- Sur du texte représenté en TF-IDF, les **modèles linéaires** sont à la fois les plus
+  précis et les plus rapides.
+- Les arbres et le clustering ne sont pas adaptés à ce type de données.
+- Pour aller plus loin, il faut un modèle qui comprend le **contexte** : c'est le rôle de
+  CamemBERT.
+
 ---
 
 ## 3. Comment tout s'organise
@@ -129,9 +251,9 @@ data/processed/ ──► [train_baseline]    ──► models/baseline.json    
 | `uv.lock` | Les **versions exactes** installées (généré, ne pas modifier) |
 | `src/config.py` | Lit `params.yaml` et connecte MLflow (`setup_mlflow`) |
 | `src/data/` | Téléchargement et préparation des données |
-| `src/models/` | Entraînement (baseline, CamemBERT) et évaluation des modèles |
+| `src/models/` | Entraînement (baseline, CamemBERT), recherche Optuna (`tune.py`) et évaluation |
 | `models/*.json` | Fiches de run : identifiant du run MLflow et adresse du modèle (gérées par DVC) |
-| `reports/` | Petits rapports versionnés dans Git : `data_stats.json`, `evaluation.json` |
+| `reports/` | Petits rapports versionnés dans Git : `data_stats.json`, `evaluation.json`, `tuning_*.json` |
 | `mlflow.db`, `mlartifacts/` | Base et fichiers du serveur MLflow local (jamais committés) |
 | `src/api/` | API FastAPI (étape 6) |
 | `src/monitoring/` | Détection de drift (étapes 8 et 9) |
@@ -215,7 +337,22 @@ python -m src.models.evaluate           # scores sur le jeu de test → reports/
 ```
 
 Pour aller plus vite pendant les essais, baisse `transformer.max_train_samples` dans
-`params.yaml`, par exemple à 500 (environ 6 minutes).
+`params.yaml`, par exemple à 500 (environ 10 minutes).
+
+Recherche d'hyperparamètres (étape 4) :
+
+```powershell
+dvc repro tune_baseline                 # 30 essais Optuna sur la baseline (~13 min)
+dvc repro tune_transformer              # 4 essais Optuna sur CamemBERT (~40 min)
+python -m src.models.tune baseline      # même chose sans DVC
+dvc repro compare_models                # bonus : 7 algorithmes comparés (~3 min)
+```
+
+Ensuite :
+1. Lis `reports/tuning_*.json` (ou le run parent `optuna-*` dans MLflow).
+2. Recopie les meilleurs réglages dans les sections `baseline` et `transformer` de
+   `params.yaml`.
+3. Lance `dvc repro` : seuls les entraînements et l'évaluation sont relancés.
 
 Pour comparer les modèles :
 - `dvc metrics show` affiche les scores de test dans le terminal ;
@@ -227,7 +364,7 @@ Pour comparer les modèles :
 ```powershell
 ruff format src tests      # met le code en forme automatiquement
 ruff check src tests       # vérifie le style et les erreurs courantes
-pytest                     # lance tous les tests (16 tests, quelques secondes)
+pytest                     # lance tous les tests (20 tests, quelques secondes)
 pytest --cov=src           # tests + taux de couverture
 pytest tests/test_models.py -v   # un seul fichier de tests, en détail
 ```
@@ -278,7 +415,7 @@ Dans chaque run MLflow, on trouve :
 
 | Onglet | Contenu |
 |---|---|
-| Parameters | Les réglages venant de `params.yaml` |
+| Parameters | Les réglages venant de `params.yaml` (pour un run `optuna-*` : `best_*`) |
 | Metrics | `accuracy`, `f1` (validation), `test_accuracy`, `test_f1`, `train_seconds` (et `train_loss` pour CamemBERT) |
 | Artifacts | `confusion_matrix.png` (validation), `confusion_matrix_test.png` et le modèle (`model/`) |
 
@@ -323,6 +460,8 @@ python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.
 | `LOAD REPORT … UNEXPECTED lm_head … MISSING classifier` au chargement de CamemBERT | Normal : on remplace la tête « devine le mot » par une tête « positif/négatif », qui est entraînée ensuite |
 | `Running stage … is locked` ou `Unable to acquire lock` | Un autre `dvc repro` tourne déjà. Attendre qu'il finisse : ne jamais en lancer deux à la fois |
 | `log_model` lent (1 à 2 min) | Normal : MLflow sérialise et envoie le modèle au serveur |
+| Entraînement long coupé en route, run MLflow resté « RUNNING » | Le terminal a été fermé ou le PC s'est mis en veille. Garder le terminal ouvert et désactiver la veille pendant `dvc repro`. Relancer `dvc repro` : les étapes déjà finies sont sautées. Supprimer ensuite le run vide dans MLflow (case à cocher, puis **Delete**) |
+| Les runs Optuna encombrent la liste MLflow | Dans l'interface, cliquer sur le **+** à gauche d'un run `optuna-*` pour déplier ses essais, ou filtrer avec `attributes.run_name LIKE 'optuna%'` |
 
 ---
 

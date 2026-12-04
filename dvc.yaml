@@ -21,3 +21,44 @@ stages:
     metrics:
       - reports/data_stats.json:
           cache: false
+
+  train_baseline:
+    cmd: python -m src.models.train_baseline
+    deps:
+      - src/models/train_baseline.py
+      - src/models/metrics.py
+      - data/processed
+    params:
+      - baseline
+      - outputs.baseline_run
+    outs:
+      - models/baseline.json
+
+  train_transformer:
+    cmd: python -m src.models.train_transformer
+    deps:
+      - src/models/train_transformer.py
+      - src/models/metrics.py
+      - data/processed
+    params:
+      - seed
+      - labels
+      - transformer
+      - outputs.transformer_run
+    outs:
+      - models/transformer.json
+
+  evaluate:
+    cmd: python -m src.models.evaluate
+    deps:
+      - src/models/evaluate.py
+      - src/models/metrics.py
+      - data/processed
+      - models/baseline.json
+      - models/transformer.json
+    params:
+      - labels
+      - outputs.evaluation_report
+    metrics:
+      - reports/evaluation.json:
+          cache: false

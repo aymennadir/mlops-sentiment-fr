@@ -53,3 +53,108 @@ stages:
       hash: md5
       md5: a33459bf6467ebd8581566e91110f273
       size: 197
+  train_baseline:
+    cmd: python -m src.models.train_baseline
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: c466a96e62f31a78814bb8466402a298.dir
+      size: 9542827
+      nfiles: 3
+    - path: src/models/metrics.py
+      hash: md5
+      md5: b9ae61ebe539356c2ff6c2f10fb4e7e2
+      size: 1325
+    - path: src/models/train_baseline.py
+      hash: md5
+      md5: 20a2eb0e7a771ead2f88e9bbcc8dfcaa
+      size: 2137
+    params:
+      params.yaml:
+        baseline:
+          max_features: 50000
+          ngram_max: 2
+          min_df: 2
+          C: 1.0
+          max_iter: 1000
+        outputs.baseline_run: models/baseline.json
+    outs:
+    - path: models/baseline.json
+      hash: md5
+      md5: e4f90cac421f85e28b2771de875f7ba4
+      size: 194
+  train_transformer:
+    cmd: python -m src.models.train_transformer
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: c466a96e62f31a78814bb8466402a298.dir
+      size: 9542827
+      nfiles: 3
+    - path: src/models/metrics.py
+      hash: md5
+      md5: b9ae61ebe539356c2ff6c2f10fb4e7e2
+      size: 1325
+    - path: src/models/train_transformer.py
+      hash: md5
+      md5: 1334e11fabf09d9d3f8a6ec441212e1c
+      size: 4821
+    params:
+      params.yaml:
+        labels:
+          0: negatif
+          1: positif
+        outputs.transformer_run: models/transformer.json
+        seed: 42
+        transformer:
+          model_name: camembert-base
+          max_length: 128
+          max_train_samples: 3000
+          max_eval_samples: 500
+          epochs: 1
+          train_batch_size: 16
+          learning_rate: 5e-05
+          weight_decay: 0.01
+          warmup_steps: 20
+          logging_steps: 20
+          predict_batch_size: 32
+    outs:
+    - path: models/transformer.json
+      hash: md5
+      md5: b97bf45f2425991e5607206df9dd68f8
+      size: 181
+  evaluate:
+    cmd: python -m src.models.evaluate
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: c466a96e62f31a78814bb8466402a298.dir
+      size: 9542827
+      nfiles: 3
+    - path: models/baseline.json
+      hash: md5
+      md5: e4f90cac421f85e28b2771de875f7ba4
+      size: 194
+    - path: models/transformer.json
+      hash: md5
+      md5: b97bf45f2425991e5607206df9dd68f8
+      size: 181
+    - path: src/models/evaluate.py
+      hash: md5
+      md5: afaac908558a47131f63a380f5092c36
+      size: 1960
+    - path: src/models/metrics.py
+      hash: md5
+      md5: b9ae61ebe539356c2ff6c2f10fb4e7e2
+      size: 1325
+    params:
+      params.yaml:
+        labels:
+          0: negatif
+          1: positif
+        outputs.evaluation_report: reports/evaluation.json
+    outs:
+    - path: reports/evaluation.json
+      hash: md5
+      md5: e11f48f8ecfc9367989d9de4fa20ee41
+      size: 163

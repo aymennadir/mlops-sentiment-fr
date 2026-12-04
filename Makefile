@@ -5,13 +5,12 @@ UV ?= uv
 RUN := $(UV) run
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-all repro dag push pull mlflow-ui clean
+.PHONY: help install lint format test test-all repro dag metrics push pull mlflow-ui clean
 
 help: ## Affiche cette aide
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
-install: ## Installe Python 3.11 et toutes les dépendances (dev incluses)
-	$(UV) python install 3.11
+install: ## Installe toutes les dépendances (dev incluses) avec Python 3.12
 	$(UV) sync
 
 lint: ## Vérifie le style et la qualité du code (ruff)
@@ -33,6 +32,9 @@ repro: ## Exécute le pipeline DVC (seules les étapes modifiées sont relancée
 
 dag: ## Affiche le graphe du pipeline DVC
 	$(RUN) dvc dag
+
+metrics: ## Affiche les métriques suivies par DVC (données, évaluation)
+	$(RUN) dvc metrics show
 
 push: ## Pousse données et artefacts vers le remote DVC
 	$(RUN) dvc push

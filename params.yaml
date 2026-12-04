@@ -88,6 +88,10 @@ registry:                         # Model Registry MLflow (étape 5)
   production_alias: production    # le modèle servi par l'API
   min_improvement: 0.0            # gain minimal sur le test pour remplacer la production
 
+api:                              # API FastAPI (étape 6)
+  model_alias: production         # alias du registre servi (variable MODEL_ALIAS prioritaire)
+  max_chars: 5000                 # longueur max d'un avis accepté (comme data.max_chars)
+
 monitoring:
   reference_size: 1000            # échantillon de référence (données d'entraînement) pour Evidently
   drift_threshold: 0.5            # part de features en drift au-delà de laquelle on réentraîne

@@ -50,6 +50,7 @@ async function checkHealth() {
     if (res.ok) {
       els.health.className = "status ok";
       els.healthText.textContent = `En ligne · v${data.model_version}`;
+      els.health.title = els.healthText.textContent;
       els.statModel.textContent = `${data.model_type} · version ${data.model_version}`;
       els.statF1.textContent = data.model_test_f1 ? `F1 test ${percent1(data.model_test_f1)}` : "F1 test : n.c.";
       els.footerModel.textContent = `${data.model_name}@${data.model_alias} · v${data.model_version}`;
@@ -61,6 +62,7 @@ async function checkHealth() {
   } catch {
     els.health.className = "status down";
     els.healthText.textContent = "API injoignable";
+    els.health.title = "API injoignable";
   }
 }
 

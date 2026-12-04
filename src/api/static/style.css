@@ -85,9 +85,11 @@ button, textarea { font: inherit; color: inherit; }
 }
 .brand-name { font-size: 17px; font-weight: 500; letter-spacing: -.01em; }
 .brand-name b { font-weight: 800; margin-left: 3px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.topbar-right { display: flex; align-items: center; gap: 8px; }
+.topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.brand { min-width: 0; }
+.brand-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status {
-  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px;
+  white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px;
   border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--text-2);
   background: var(--surface); border: 1px solid var(--border);
 }
@@ -323,6 +325,18 @@ kbd { font-family: inherit; font-size: 11px; font-weight: 600; padding: 2px 7px;
   .verdict-badge { font-size: 22px; }
   .hint { display: none; }
   .toasts { left: 18px; right: 18px; max-width: none; }
+  .topbar { gap: 8px; }
+  .brand-logo { width: 34px; height: 34px; font-size: 15px; }
+  .icon-btn { padding: 0; }
+}
+/* petits téléphones : le badge d'état ne garde que son point coloré
+   (le texte reste lu par les lecteurs d'écran) */
+@media (max-width: 430px) {
+  .status { width: 36px; padding: 0; justify-content: center; }
+  #health-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 340px) {
+  .brand-name { font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

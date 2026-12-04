@@ -323,7 +323,7 @@ const STEPS = [
     tools: ["Optuna", "MLflow"],
   },
   {
-    n: 5, phase: "p2", status: "todo", icon: "fa-solid fa-tags", title: "Model Registry",
+    n: 5, phase: "p2", status: "done", icon: "fa-solid fa-tags", title: "Model Registry",
     leaves: [["fa-solid fa-box-archive", "versions"], ["fa-solid fa-flag", "staging"], ["fa-solid fa-crown", "production"], ["fa-solid fa-clock-rotate-left", "rollback"]],
     what: "On enregistre les modèles dans le registre MLflow et on désigne lequel est « en production ».",
     why: "L'API ne doit pas dépendre d'un fichier précis. Elle demande « le modèle production ». Changer de modèle, ou revenir en arrière, se fait alors sans toucher au code.",
@@ -332,7 +332,9 @@ const STEPS = [
       "On donne l'alias <b>staging</b> au candidat, puis <b>production</b> au meilleur selon le F1 de test.",
       "<b>Rollback</b> : il suffit de déplacer l'alias vers l'ancienne version.",
     ],
-    files: ["src/models/register.py (à venir)"],
+    result: "4 versions enregistrées. <b>Production : v2</b> (CamemBERT, F1 test 0,935). Le candidat v4 (0,930) a été <b>refusé automatiquement</b>, car il ne bat pas la production. Promotion et rollback testés.",
+    files: ["src/models/register.py", "reports/registry.json", "tests/test_register.py"],
+    cmd: "python -m src.models.register status\npython -m src.models.register promote 4\npython -m src.models.register rollback",
     tools: ["MLflow Model Registry"],
   },
   {

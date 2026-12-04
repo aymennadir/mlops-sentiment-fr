@@ -28,7 +28,7 @@ données versionnées → entraînement traçable → choix du meilleur modèle
 | 2 | Pipeline de données + `dvc.yaml` | ✅ Fait ([PDF](docsEtape/Etape2_Pipeline_Donnees.pdf)) |
 | 3 | Entraînement baseline + CamemBERT avec MLflow | ✅ Fait (voir ci-dessous) |
 | 4 | Recherche d'hyperparamètres avec Optuna + comparaison d'algorithmes | ✅ Fait (voir ci-dessous) |
-| 5 | Model Registry MLflow (staging → production) | ⏳ |
+| 5 | Model Registry MLflow (staging → production) | ✅ Fait (voir ci-dessous) |
 | 6 | API FastAPI (`/predict`, `/health`, `/metrics`) | ⏳ |
 | 7 | Docker + docker-compose | ⏳ |
 | 8 | Monitoring : Prometheus, Grafana, Evidently | ⏳ |
@@ -222,6 +222,59 @@ cherche automatiquement :
 - Les étapes `tune_*` ne dépendent que des réglages **fixes**. Recopier les résultats ne
   relance donc pas la recherche : seuls les entraînements sont refaits.
 
+### Étape 5 : le Model Registry MLflow (staging → production)
+
+Jusqu'ici, un modèle n'était qu'un fichier dans un run. Le **registre** leur donne un nom,
+des **versions** et des **alias**. L'API (étape 6) demandera toujours le même modèle,
+`models:/allocine-sentiment@production`, sans savoir lequel c'est.
+
+```
+ entraînement ──► evaluate (F1 test) ──► register ──► nouvelles versions v3, v4
+                                              │
+                         meilleure nouvelle ──┴──► alias « staging » (le candidat)
+                                              │
+              bat la production actuelle ? ── oui ──► alias « production » (servi par l'API)
+                                              └─ non ──► la production reste en place
+```
+
+**Le fichier :** `src/models/register.py`, qui est aussi l'étape DVC `register`, juste
+après `evaluate`.
+- **Chaque modèle devient une version** de `allocine-sentiment`. On recopie dans ses tags
+  ce qui sert à décider : le type de modèle, les scores de test et de validation, et le
+  run d'origine.
+- **Le meilleur modèle du dernier entraînement** (F1 de test) reçoit l'alias `staging`.
+- **Il ne passe en `production` que s'il bat la production actuelle.** Le seuil est réglé
+  par `registry.min_improvement` dans `params.yaml`.
+- **Pas de doublon** : relancer l'étape ne ré-enregistre pas un run déjà présent.
+- **Retour arrière** : à chaque changement de production, l'ancienne version est notée,
+  et `rollback` la remet en place en une commande.
+
+**État actuel du registre :**
+
+| Version | Modèle | F1 test | Origine | Alias |
+|---|---|---|---|---|
+| 1 | baseline | 0,907 | étape 3 (historique) | |
+| 2 | CamemBERT | **0,935** | étape 3 (historique) | **production** |
+| 3 | baseline | 0,916 | étape 4 | |
+| 4 | CamemBERT | 0,930 | étape 4 | **staging** |
+
+- **Versions 1 et 2 :** les modèles de l'étape 3, enregistrés une fois pour garder
+  l'historique avec `add-run`.
+- **Version 4 :** c'est le candidat de l'étape 4, mais elle **n'a pas été promue**, car elle
+  ne bat pas la version 2. Le registre a refusé seul un modèle moins bon : c'est exactement
+  son rôle.
+- **Vérification de bout en bout.** Chargé par `models:/allocine-sentiment@production`, le
+  modèle classe correctement « Pas mauvais du tout, franchement une bonne surprise » en
+  **positif** (0,81).
+
+**Tests :** `tests/test_register.py` vérifie les règles de promotion. Un scénario complet
+tourne sur un MLflow temporaire et vérifie :
+- le premier enregistrement ;
+- un candidat moins bon, qui est refusé ;
+- l'absence de doublon ;
+- un candidat meilleur, qui est promu ;
+- le rollback.
+
 ### Bonus : pourquoi la régression logistique, et pas un arbre de décision ?
 
 On a vérifié avec de vraies mesures, grâce à `src/models/compare_models.py` (étape DVC
@@ -266,9 +319,9 @@ tous (environ 8 s), n'est pas inclus.
 | `uv.lock` | Les **versions exactes** installées (généré, ne pas modifier) |
 | `src/config.py` | Lit `params.yaml` et connecte MLflow (`setup_mlflow`) |
 | `src/data/` | Téléchargement et préparation des données |
-| `src/models/` | Entraînement (baseline, CamemBERT), recherche Optuna (`tune.py`) et évaluation |
+| `src/models/` | Entraînement (baseline, CamemBERT), recherche Optuna (`tune.py`), évaluation, registre (`register.py`) |
 | `models/*.json` | Fiches de run : identifiant du run MLflow et adresse du modèle (gérées par DVC) |
-| `reports/` | Petits rapports versionnés dans Git : `data_stats.json`, `evaluation.json`, `tuning_*.json` |
+| `reports/` | Petits rapports versionnés dans Git : `data_stats.json`, `evaluation.json`, `tuning_*.json`, `comparison.*`, `registry.json` |
 | `mlflow.db`, `mlartifacts/` | Base et fichiers du serveur MLflow local (jamais committés) |
 | `src/api/` | API FastAPI (étape 6) |
 | `src/monitoring/` | Détection de drift (étapes 8 et 9) |
@@ -363,6 +416,19 @@ python -m src.models.tune baseline      # même chose sans DVC
 dvc repro compare_models                # bonus : 7 algorithmes comparés (~3 min)
 ```
 
+Registre de modèles (étape 5). Le serveur MLflow doit être lancé.
+
+```powershell
+python -m src.models.register status         # qui est en staging, qui est en production
+python -m src.models.register promote 4      # mettre la version 4 en production (décision humaine)
+python -m src.models.register rollback       # revenir à la version précédente
+python -m src.models.register add-run <ID>   # enregistrer un ancien run MLflow
+dvc repro register                           # étape automatique du pipeline
+```
+
+Dans l'interface MLflow, l'onglet **Models**, puis `allocine-sentiment`, affiche les
+versions, leurs tags et leurs alias.
+
 Ensuite :
 1. Lis `reports/tuning_*.json` (ou le run parent `optuna-*` dans MLflow).
 2. Recopie les meilleurs réglages dans les sections `baseline` et `transformer` de
@@ -379,7 +445,7 @@ Pour comparer les modèles :
 ```powershell
 ruff format src tests      # met le code en forme automatiquement
 ruff check src tests       # vérifie le style et les erreurs courantes
-pytest                     # lance tous les tests (20 tests, quelques secondes)
+pytest                     # lance tous les tests (28 tests, ~15 secondes)
 pytest --cov=src           # tests + taux de couverture
 pytest tests/test_models.py -v   # un seul fichier de tests, en détail
 ```
@@ -476,6 +542,7 @@ python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.
 | `Running stage … is locked` ou `Unable to acquire lock` | Un autre `dvc repro` tourne déjà. Attendre qu'il finisse : ne jamais en lancer deux à la fois |
 | `log_model` lent (1 à 2 min) | Normal : MLflow sérialise et envoie le modèle au serveur |
 | Entraînement long coupé en route, run MLflow resté « RUNNING » | Le terminal a été fermé ou le PC s'est mis en veille. Garder le terminal ouvert et désactiver la veille pendant `dvc repro`. Relancer `dvc repro` : les étapes déjà finies sont sautées. Supprimer ensuite le run vide dans MLflow (case à cocher, puis **Delete**) |
+| `dvc repro -f une_etape` relance **tout** le pipeline (y compris CamemBERT, ~1 h) | `-f` force aussi toutes les étapes en amont. Pour forcer **une seule** étape : `dvc repro -f -s une_etape`. Ajouter `--dry` pour voir ce qui serait lancé sans rien exécuter |
 | Les runs Optuna encombrent la liste MLflow | Dans l'interface, cliquer sur le **+** à gauche d'un run `optuna-*` pour déplier ses essais, ou filtrer avec `attributes.run_name LIKE 'optuna%'` |
 
 ---

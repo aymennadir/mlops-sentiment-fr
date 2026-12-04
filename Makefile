@@ -5,7 +5,7 @@ UV ?= uv
 RUN := $(UV) run
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-all repro dag metrics push pull mlflow-ui clean
+.PHONY: help install lint format test test-all repro dag metrics push pull mlflow-ui registry rollback clean
 
 help: ## Affiche cette aide
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -44,6 +44,12 @@ pull: ## Récupère données et artefacts depuis le remote DVC
 
 mlflow-ui: ## Lance un serveur MLflow local (hors Docker) sur le port 5000
 	$(RUN) mlflow server --backend-store-uri sqlite:///mlflow.db --host 127.0.0.1 --port 5000
+
+registry: ## Affiche le registre MLflow (versions en staging et en production)
+	$(RUN) python -m src.models.register status
+
+rollback: ## Remet en production la version précédente du modèle
+	$(RUN) python -m src.models.register rollback
 
 clean: ## Supprime les caches Python / pytest / ruff
 	$(RUN) python -c "import pathlib, shutil; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('*') if p.name in {'__pycache__', '.pytest_cache', '.ruff_cache'} and '.venv' not in p.parts]"

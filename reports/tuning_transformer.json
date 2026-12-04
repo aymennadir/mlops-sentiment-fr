@@ -1,0 +1,10 @@
+{
+  "metric": "f1",
+  "best_value": 0.889763779527559,
+  "best_trial": 1,
+  "n_trials": 4,
+  "best_params": {
+    "learning_rate": 3.968793330444374e-05,
+    "train_batch_size": 8
+  }
+}

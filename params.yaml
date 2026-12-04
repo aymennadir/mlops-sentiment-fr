@@ -23,11 +23,11 @@ labels:
   0: negatif
   1: positif
 
-baseline:
-  max_features: 50000
+baseline:                         # C, max_features, ngram_max : trouvés par Optuna (essai #28)
+  max_features: 24778             # avant Optuna : 50000
   ngram_max: 2
   min_df: 2
-  C: 1.0
+  C: 2.7946                       # avant Optuna : 1.0
   max_iter: 1000
 
 transformer:
@@ -36,23 +36,36 @@ transformer:
   max_train_samples: 3000         # sous-échantillon supplémentaire pour le fine-tuning CPU
   max_eval_samples: 500
   epochs: 1
-  train_batch_size: 16            # avis par pas d'entraînement
-  learning_rate: 5.0e-5
+  # Optuna (essai #1, sur 500 avis). Sur le test : F1 0,930 contre 0,935 avec les anciens
+  # réglages (16 et 5.0e-5) -> pas de gain sur 3 000 avis, voir README étape 4
+  train_batch_size: 8             # avis par pas d'entraînement
+  learning_rate: 4.0e-5
   weight_decay: 0.01
-  warmup_steps: 20                # montée progressive du learning rate (~10 % des 188 pas)
+  warmup_steps: 20                # montée progressive du learning rate (~5 % des 375 pas)
   logging_steps: 20               # affiche la loss tous les 20 pas
   predict_batch_size: 32          # taille des paquets pour la prédiction
 
-optuna:
+compare:                          # bonus : algorithmes classiques, même TF-IDF que la baseline
+  linear_svm: {C: 0.5}
+  naive_bayes: {alpha: 0.1}
+  decision_tree: {max_depth: 100}
+  random_forest: {n_estimators: 100, max_depth: null}   # null = arbres sans limite
+  knn: {n_neighbors: 15}
+  kmeans: {n_clusters: 2, n_init: 5}   # non supervisé : ignore les étiquettes
+
+optuna:                           # recherche d'hyperparamètres (étape 4)
+  metric: f1                      # métrique de validation à maximiser
   baseline:
     n_trials: 30
-    C: [0.01, 10.0]               # bornes (échelle log)
-    max_features: [10000, 100000]
-    ngram_max: [1, 3]
+    C: [0.01, 10.0]               # bornes min/max (échelle log)
+    max_features: [10000, 100000] # bornes min/max (échelle log)
+    ngram_max: [1, 3]             # bornes min/max
   transformer:
-    n_trials: 4
-    learning_rate: [1.0e-5, 1.0e-4]
-    train_batch_size: [8, 16]
+    n_trials: 4                   # chaque essai = un fine-tuning complet : on reste sobre sur CPU
+    max_train_samples: 500        # essais plus légers que l'entraînement final (3 000 avis)
+    max_eval_samples: 500
+    learning_rate: [1.0e-5, 1.0e-4]   # bornes min/max (échelle log)
+    train_batch_size: [8, 16]     # choix possibles
 
 mlflow:
   tracking_uri: http://127.0.0.1:5000   # par défaut ; la variable MLFLOW_TRACKING_URI est prioritaire
@@ -63,6 +76,10 @@ outputs:                          # fiches produites par le pipeline (suivies pa
   baseline_run: models/baseline.json         # run MLflow + URI du modèle baseline
   transformer_run: models/transformer.json   # run MLflow + URI du modèle CamemBERT
   evaluation_report: reports/evaluation.json # scores des deux modèles sur le jeu de test
+  tuning_baseline: reports/tuning_baseline.json       # meilleurs réglages trouvés par Optuna
+  tuning_transformer: reports/tuning_transformer.json
+  comparison_report: reports/comparison.json          # comparaison des algorithmes classiques
+  comparison_plot: reports/comparison.png             # graphique de cette comparaison
 
 registry:
   selection_metric: f1            # métrique utilisée pour choisir et promouvoir le meilleur modèle

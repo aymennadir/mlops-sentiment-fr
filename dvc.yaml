@@ -48,6 +48,71 @@ stages:
     outs:
       - models/transformer.json
 
+  # Recherche d'hyperparamètres (étape 4). On ne dépend que des réglages FIXES :
+  # recopier les meilleurs réglages dans params.yaml ne relance donc pas la recherche.
+  tune_baseline:
+    cmd: python -m src.models.tune baseline
+    deps:
+      - src/models/tune.py
+      - src/models/train_baseline.py
+      - src/models/metrics.py
+      - data/processed
+    params:
+      - seed
+      - optuna.metric
+      - optuna.baseline
+      - baseline.min_df
+      - baseline.max_iter
+      - outputs.tuning_baseline
+    metrics:
+      - reports/tuning_baseline.json:
+          cache: false
+
+  tune_transformer:
+    cmd: python -m src.models.tune transformer
+    deps:
+      - src/models/tune.py
+      - src/models/train_transformer.py
+      - src/models/metrics.py
+      - data/processed
+    params:
+      - seed
+      - labels
+      - optuna.metric
+      - optuna.transformer
+      - transformer.model_name
+      - transformer.max_length
+      - transformer.epochs
+      - transformer.weight_decay
+      - transformer.warmup_steps
+      - transformer.logging_steps
+      - transformer.predict_batch_size
+      - outputs.tuning_transformer
+    metrics:
+      - reports/tuning_transformer.json:
+          cache: false
+
+  # Bonus : comparaison d'algorithmes classiques sur les mêmes vecteurs TF-IDF (validation)
+  compare_models:
+    cmd: python -m src.models.compare_models
+    deps:
+      - src/models/compare_models.py
+      - src/models/train_baseline.py
+      - src/models/metrics.py
+      - data/processed
+    params:
+      - seed
+      - compare
+      - baseline
+      - outputs.comparison_report
+      - outputs.comparison_plot
+    metrics:
+      - reports/comparison.json:
+          cache: false
+    plots:
+      - reports/comparison.png:
+          cache: false
+
   evaluate:
     cmd: python -m src.models.evaluate
     deps:

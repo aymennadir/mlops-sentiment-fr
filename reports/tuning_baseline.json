@@ -1,0 +1,11 @@
+{
+  "metric": "f1",
+  "best_value": 0.9309823677581864,
+  "best_trial": 28,
+  "n_trials": 30,
+  "best_params": {
+    "C": 2.794566724065999,
+    "max_features": 24778,
+    "ngram_max": 2
+  }
+}

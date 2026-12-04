@@ -1,0 +1,44 @@
+{
+  "logistic_regression": {
+    "accuracy": 0.9315,
+    "f1": 0.9309823677581864,
+    "train_seconds": 0.45,
+    "predict_seconds": 0.0
+  },
+  "linear_svm": {
+    "accuracy": 0.928,
+    "f1": 0.9272727272727272,
+    "train_seconds": 0.31,
+    "predict_seconds": 0.0
+  },
+  "naive_bayes": {
+    "accuracy": 0.9135,
+    "f1": 0.9124936772888215,
+    "train_seconds": 0.02,
+    "predict_seconds": 0.0
+  },
+  "decision_tree": {
+    "accuracy": 0.7435,
+    "f1": 0.7370579190158892,
+    "train_seconds": 29.88,
+    "predict_seconds": 0.0
+  },
+  "random_forest": {
+    "accuracy": 0.8855,
+    "f1": 0.8826242952332137,
+    "train_seconds": 12.12,
+    "predict_seconds": 0.05
+  },
+  "knn": {
+    "accuracy": 0.831,
+    "f1": 0.8385864374403056,
+    "train_seconds": 0.01,
+    "predict_seconds": 2.05
+  },
+  "kmeans": {
+    "accuracy": 0.5405,
+    "f1": 0.48399775407074674,
+    "train_seconds": 1.23,
+    "predict_seconds": 0.0
+  }
+}

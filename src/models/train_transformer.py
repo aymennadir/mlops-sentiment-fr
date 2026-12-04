@@ -14,6 +14,7 @@ from transformers import (
     AutoTokenizer,
     Trainer,
     TrainingArguments,
+    set_seed,
 )
 
 from src.config import load_params, setup_mlflow
@@ -47,15 +48,9 @@ def predict(model, tokenizer, texts: list[str], max_length: int, batch_size: int
     return np.array(preds)
 
 
-if __name__ == "__main__":
-    params = load_params()
-    cfg, seed, labels = params["transformer"], params["seed"], params["labels"]
-    data = params["data"]["processed_dir"]
-    # Sous-échantillon stratifié pour que le fine-tuning tienne sur CPU
-    train = sample(pd.read_parquet(f"{data}/train.parquet"), cfg["max_train_samples"], seed)
-    val = sample(pd.read_parquet(f"{data}/val.parquet"), cfg["max_eval_samples"], seed)
-
-    # Modèle pré-entraîné + nouvelle tête de classification à 2 classes
+def load_model(cfg: dict, labels: dict[int, str], seed: int):
+    """CamemBERT pré-entraîné + nouvelle tête de classification à 2 classes."""
+    set_seed(seed)  # la nouvelle tête est initialisée au hasard : on fixe la graine
     tokenizer = AutoTokenizer.from_pretrained(cfg["model_name"])
     model = AutoModelForSequenceClassification.from_pretrained(
         cfg["model_name"],
@@ -63,10 +58,12 @@ if __name__ == "__main__":
         id2label=labels,
         label2id={name: i for i, name in labels.items()},
     )
+    return model, tokenizer
 
-    setup_mlflow(params)
-    with mlflow.start_run(run_name="camembert") as run, tempfile.TemporaryDirectory() as tmp:
-        # 1. Fine-tuning sur train
+
+def fine_tune(model, tokenizer, cfg: dict, train: pd.DataFrame, seed: int) -> float:
+    """Fine-tuning sur CPU ; renvoie la loss moyenne d'entraînement."""
+    with tempfile.TemporaryDirectory() as tmp:
         args = TrainingArguments(
             output_dir=tmp,
             num_train_epochs=cfg["epochs"],
@@ -86,8 +83,23 @@ if __name__ == "__main__":
             train_dataset=tokenize(train, tokenizer, cfg["max_length"]),
             processing_class=tokenizer,
         )
+        return trainer.train().training_loss
+
+
+if __name__ == "__main__":
+    params = load_params()
+    cfg, seed, labels = params["transformer"], params["seed"], params["labels"]
+    data = params["data"]["processed_dir"]
+    # Sous-échantillon stratifié pour que le fine-tuning tienne sur CPU
+    train = sample(pd.read_parquet(f"{data}/train.parquet"), cfg["max_train_samples"], seed)
+    val = sample(pd.read_parquet(f"{data}/val.parquet"), cfg["max_eval_samples"], seed)
+    model, tokenizer = load_model(cfg, labels, seed)
+
+    setup_mlflow(params)
+    with mlflow.start_run(run_name="camembert") as run:
+        # 1. Fine-tuning sur train (en chronométrant)
         start = time.perf_counter()
-        result = trainer.train()
+        train_loss = fine_tune(model, tokenizer, cfg, train, seed)
         train_seconds = time.perf_counter() - start
 
         # 2. Évaluer sur val
@@ -99,7 +111,7 @@ if __name__ == "__main__":
         # 3. Tout enregistrer dans MLflow
         mlflow.log_params(cfg)
         mlflow.log_metrics(
-            metrics | {"train_loss": result.training_loss, "train_seconds": round(train_seconds, 1)}
+            metrics | {"train_loss": train_loss, "train_seconds": round(train_seconds, 1)}
         )
         mlflow.log_figure(confusion_figure(val["label"], preds), "confusion_matrix.png")
         logged = mlflow.transformers.log_model(

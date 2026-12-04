@@ -158,3 +158,96 @@ stages:
       hash: md5
       md5: e11f48f8ecfc9367989d9de4fa20ee41
       size: 163
+  tune_baseline:
+    cmd: python -m src.models.tune baseline
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: c466a96e62f31a78814bb8466402a298.dir
+      size: 9542827
+      nfiles: 3
+    - path: src/models/metrics.py
+      hash: md5
+      md5: b9ae61ebe539356c2ff6c2f10fb4e7e2
+      size: 1325
+    - path: src/models/train_baseline.py
+      hash: md5
+      md5: 20a2eb0e7a771ead2f88e9bbcc8dfcaa
+      size: 2137
+    - path: src/models/tune.py
+      hash: md5
+      md5: 064827a782dc764869cf0b02f7b9139d
+      size: 5850
+    params:
+      params.yaml:
+        baseline.max_iter: 1000
+        baseline.min_df: 2
+        optuna.baseline:
+          n_trials: 30
+          C:
+          - 0.01
+          - 10.0
+          max_features:
+          - 10000
+          - 100000
+          ngram_max:
+          - 1
+          - 3
+        optuna.metric: f1
+        outputs.tuning_baseline: reports/tuning_baseline.json
+        seed: 42
+    outs:
+    - path: reports/tuning_baseline.json
+      hash: md5
+      md5: d4e7829647044b6399996e14d07364ec
+      size: 202
+  tune_transformer:
+    cmd: python -m src.models.tune transformer
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: c466a96e62f31a78814bb8466402a298.dir
+      size: 9542827
+      nfiles: 3
+    - path: src/models/metrics.py
+      hash: md5
+      md5: b9ae61ebe539356c2ff6c2f10fb4e7e2
+      size: 1325
+    - path: src/models/train_transformer.py
+      hash: md5
+      md5: c26baea30937eb75a4947cc10e8ac75d
+      size: 5331
+    - path: src/models/tune.py
+      hash: md5
+      md5: 064827a782dc764869cf0b02f7b9139d
+      size: 5850
+    params:
+      params.yaml:
+        labels:
+          0: negatif
+          1: positif
+        optuna.metric: f1
+        optuna.transformer:
+          n_trials: 4
+          max_train_samples: 500
+          max_eval_samples: 500
+          learning_rate:
+          - 1e-05
+          - 0.0001
+          train_batch_size:
+          - 8
+          - 16
+        outputs.tuning_transformer: reports/tuning_transformer.json
+        seed: 42
+        transformer.epochs: 1
+        transformer.logging_steps: 20
+        transformer.max_length: 128
+        transformer.model_name: camembert-base
+        transformer.predict_batch_size: 32
+        transformer.warmup_steps: 20
+        transformer.weight_decay: 0.01
+    outs:
+    - path: reports/tuning_transformer.json
+      hash: md5
+      md5: 621834e3a6b0523d3bd363ab1725fdf1
+      size: 194

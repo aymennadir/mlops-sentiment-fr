@@ -306,3 +306,40 @@ stages:
       hash: md5
       md5: 532b447d07fcde73f591e6c8da4eab4e
       size: 82981
+  register:
+    cmd: python -m src.models.register
+    deps:
+    - path: models/baseline.json
+      hash: md5
+      md5: 72a47a4ef06e39f0b632213bae359712
+      size: 195
+    - path: models/transformer.json
+      hash: md5
+      md5: bee0809f73aa2d30411959cd7da56904
+      size: 181
+    - path: reports/evaluation.json
+      hash: md5
+      md5: 9b14f50885d26bbc6399b0a734603f82
+      size: 164
+    - path: src/models/metrics.py
+      hash: md5
+      md5: b9ae61ebe539356c2ff6c2f10fb4e7e2
+      size: 1325
+    - path: src/models/register.py
+      hash: md5
+      md5: 06aeba47660c39894e830d7a2b1b5f46
+      size: 8014
+    params:
+      params.yaml:
+        mlflow.registered_model_name: allocine-sentiment
+        outputs.registry_report: reports/registry.json
+        registry:
+          selection_metric: f1
+          staging_alias: staging
+          production_alias: production
+          min_improvement: 0.0
+    outs:
+    - path: reports/registry.json
+      hash: md5
+      md5: f1eb94bd4f108eb92a3ff332058ec5e4
+      size: 380

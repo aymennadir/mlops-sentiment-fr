@@ -80,11 +80,13 @@ outputs:                          # fiches produites par le pipeline (suivies pa
   tuning_transformer: reports/tuning_transformer.json
   comparison_report: reports/comparison.json          # comparaison des algorithmes classiques
   comparison_plot: reports/comparison.png             # graphique de cette comparaison
+  registry_report: reports/registry.json              # état du registre : staging, production
 
-registry:
-  selection_metric: f1            # métrique utilisée pour choisir et promouvoir le meilleur modèle
-  staging_alias: staging
-  production_alias: production
+registry:                         # Model Registry MLflow (étape 5)
+  selection_metric: f1            # métrique de TEST utilisée pour choisir et promouvoir
+  staging_alias: staging          # le candidat : meilleur modèle du dernier entraînement
+  production_alias: production    # le modèle servi par l'API
+  min_improvement: 0.0            # gain minimal sur le test pour remplacer la production
 
 monitoring:
   reference_size: 1000            # échantillon de référence (données d'entraînement) pour Evidently

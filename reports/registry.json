@@ -1,0 +1,17 @@
+{
+  "model_name": "allocine-sentiment",
+  "versions": 4,
+  "staging": {
+    "version": 4,
+    "model_type": "camembert",
+    "test_f1": 0.9303,
+    "run_id": "9d1de8855419430086ac5610b2a0dc32"
+  },
+  "production": {
+    "version": 2,
+    "model_type": "camembert",
+    "test_f1": 0.9348,
+    "run_id": "13242a1558a642afbb014a4310ddedb0"
+  },
+  "rollback_vers": 4
+}

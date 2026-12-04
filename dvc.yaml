@@ -127,3 +127,20 @@ stages:
     metrics:
       - reports/evaluation.json:
           cache: false
+
+  # Model Registry (étape 5) : après l'évaluation, car la promotion se décide sur le test
+  register:
+    cmd: python -m src.models.register
+    deps:
+      - src/models/register.py
+      - src/models/metrics.py
+      - models/baseline.json
+      - models/transformer.json
+      - reports/evaluation.json
+    params:
+      - registry
+      - mlflow.registered_model_name
+      - outputs.registry_report
+    metrics:
+      - reports/registry.json:
+          cache: false

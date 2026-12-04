@@ -72,17 +72,17 @@ stages:
     params:
       params.yaml:
         baseline:
-          max_features: 50000
+          max_features: 24778
           ngram_max: 2
           min_df: 2
-          C: 1.0
+          C: 2.7946
           max_iter: 1000
         outputs.baseline_run: models/baseline.json
     outs:
     - path: models/baseline.json
       hash: md5
-      md5: e4f90cac421f85e28b2771de875f7ba4
-      size: 194
+      md5: 72a47a4ef06e39f0b632213bae359712
+      size: 195
   train_transformer:
     cmd: python -m src.models.train_transformer
     deps:
@@ -97,8 +97,8 @@ stages:
       size: 1325
     - path: src/models/train_transformer.py
       hash: md5
-      md5: 1334e11fabf09d9d3f8a6ec441212e1c
-      size: 4821
+      md5: c26baea30937eb75a4947cc10e8ac75d
+      size: 5331
     params:
       params.yaml:
         labels:
@@ -112,8 +112,8 @@ stages:
           max_train_samples: 3000
           max_eval_samples: 500
           epochs: 1
-          train_batch_size: 16
-          learning_rate: 5e-05
+          train_batch_size: 8
+          learning_rate: 4e-05
           weight_decay: 0.01
           warmup_steps: 20
           logging_steps: 20
@@ -121,7 +121,7 @@ stages:
     outs:
     - path: models/transformer.json
       hash: md5
-      md5: b97bf45f2425991e5607206df9dd68f8
+      md5: bee0809f73aa2d30411959cd7da56904
       size: 181
   evaluate:
     cmd: python -m src.models.evaluate
@@ -133,11 +133,11 @@ stages:
       nfiles: 3
     - path: models/baseline.json
       hash: md5
-      md5: e4f90cac421f85e28b2771de875f7ba4
-      size: 194
+      md5: 72a47a4ef06e39f0b632213bae359712
+      size: 195
     - path: models/transformer.json
       hash: md5
-      md5: b97bf45f2425991e5607206df9dd68f8
+      md5: bee0809f73aa2d30411959cd7da56904
       size: 181
     - path: src/models/evaluate.py
       hash: md5
@@ -156,8 +156,8 @@ stages:
     outs:
     - path: reports/evaluation.json
       hash: md5
-      md5: e11f48f8ecfc9367989d9de4fa20ee41
-      size: 163
+      md5: 9b14f50885d26bbc6399b0a734603f82
+      size: 164
   tune_baseline:
     cmd: python -m src.models.tune baseline
     deps:
@@ -251,3 +251,58 @@ stages:
       hash: md5
       md5: 621834e3a6b0523d3bd363ab1725fdf1
       size: 194
+  compare_models:
+    cmd: python -m src.models.compare_models
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: c466a96e62f31a78814bb8466402a298.dir
+      size: 9542827
+      nfiles: 3
+    - path: src/models/compare_models.py
+      hash: md5
+      md5: 20657e2ef2fe627592e7822a04f39b46
+      size: 8477
+    - path: src/models/metrics.py
+      hash: md5
+      md5: b9ae61ebe539356c2ff6c2f10fb4e7e2
+      size: 1325
+    - path: src/models/train_baseline.py
+      hash: md5
+      md5: 20a2eb0e7a771ead2f88e9bbcc8dfcaa
+      size: 2137
+    params:
+      params.yaml:
+        baseline:
+          max_features: 24778
+          ngram_max: 2
+          min_df: 2
+          C: 2.7946
+          max_iter: 1000
+        compare:
+          linear_svm:
+            C: 0.5
+          naive_bayes:
+            alpha: 0.1
+          decision_tree:
+            max_depth: 100
+          random_forest:
+            n_estimators: 100
+            max_depth:
+          knn:
+            n_neighbors: 15
+          kmeans:
+            n_clusters: 2
+            n_init: 5
+        outputs.comparison_plot: reports/comparison.png
+        outputs.comparison_report: reports/comparison.json
+        seed: 42
+    outs:
+    - path: reports/comparison.json
+      hash: md5
+      md5: 04bfb1aac7231d2d164f77e251cfefaa
+      size: 970
+    - path: reports/comparison.png
+      hash: md5
+      md5: 532b447d07fcde73f591e6c8da4eab4e
+      size: 82981

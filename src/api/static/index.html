@@ -2,96 +2,129 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Allociné Sentiment : analyse d'avis de films</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Allociné Sentiment : analyse d'avis de films par IA</title>
   <meta name="description" content="Analysez le sentiment d'un avis de film en français avec CamemBERT.">
+  <meta name="theme-color" content="#0d0f14">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+  <!-- halos de couleur décoratifs en arrière-plan -->
+  <div class="backdrop" aria-hidden="true"><span></span><span></span><span></span></div>
+
   <header class="topbar">
     <a class="brand" href="/" aria-label="Accueil">
-      <span class="brand-logo"><i class="fa-solid fa-film"></i></span>
-      <span>Allociné <b>Sentiment</b></span>
+      <span class="brand-logo"><i class="fa-solid fa-clapperboard"></i></span>
+      <span class="brand-name">Allociné<b>Sentiment</b></span>
     </a>
-    <div class="topbar-right">
-      <span class="health" id="health" role="status" aria-live="polite">
-        <span class="dot"></span><span id="health-text">Connexion…</span>
+    <nav class="topbar-right" aria-label="Outils">
+      <span class="status" id="health" role="status" aria-live="polite">
+        <span class="pulse"></span><span id="health-text">Connexion…</span>
       </span>
       <a class="icon-btn" href="/docs" target="_blank" rel="noopener" title="Documentation de l'API (Swagger)">
-        <i class="fa-solid fa-book"></i><span class="hide-sm">API</span>
+        <i class="fa-solid fa-code"></i><span class="hide-sm">API</span>
       </a>
       <button class="icon-btn" id="theme" type="button" aria-label="Changer de thème">
         <i class="fa-solid fa-moon"></i>
       </button>
-    </div>
+    </nav>
   </header>
 
   <main class="layout">
     <section class="hero">
-      <h1>Cet avis est-il <span class="pos">positif</span> ou <span class="neg">négatif</span> ?</h1>
-      <p>Écrivez ou collez un avis de film en français : le modèle en production
-         (CamemBERT, entraîné sur des avis Allociné) le classe en un instant.</p>
+      <span class="eyebrow"><i class="fa-solid fa-microchip"></i> IA · CamemBERT · MLOps</span>
+      <h1>Cet avis est-il <span class="grad-pos">positif</span><br class="hide-sm"> ou <span class="grad-neg">négatif</span> ?</h1>
+      <p>Collez un avis de film en français. Le modèle en production, un Transformer entraîné
+         sur des milliers d'avis Allociné, rend son verdict en une fraction de seconde.</p>
+      <ul class="stats" id="stats">
+        <li><i class="fa-solid fa-cube"></i><span id="stat-model">Modèle…</span></li>
+        <li><i class="fa-solid fa-bullseye"></i><span id="stat-f1">F1 test…</span></li>
+        <li><i class="fa-solid fa-bolt"></i><span id="stat-latency">~100 ms / avis</span></li>
+      </ul>
     </section>
 
     <section class="card composer" aria-labelledby="composer-title">
       <div class="card-head">
-        <h2 id="composer-title"><i class="fa-solid fa-pen-to-square"></i> Votre avis</h2>
+        <h2 id="composer-title"><span class="h-ico"><i class="fa-solid fa-pen-nib"></i></span> Votre avis</h2>
         <span class="counter" id="counter">0 / 5000</span>
       </div>
       <form id="form" novalidate>
         <label class="sr-only" for="text">Texte de l'avis</label>
-        <textarea id="text" name="text" rows="7" maxlength="5000"
-          placeholder="Ex. : Une mise en scène brillante, mais un scénario un peu prévisible…"></textarea>
+        <div class="field">
+          <textarea id="text" name="text" rows="7" maxlength="5000"
+            placeholder="Ex. : Une mise en scène brillante, mais un scénario un peu prévisible…"></textarea>
+          <div class="field-foot">
+            <span id="words">0 mot</span>
+            <button type="button" class="link-btn" id="clear"><i class="fa-solid fa-xmark"></i> Effacer</button>
+          </div>
+        </div>
 
         <div class="examples" aria-label="Exemples d'avis">
           <span class="examples-label">Essayer :</span>
-          <button type="button" class="chip" data-example="pos"><i class="fa-regular fa-thumbs-up"></i> Enthousiaste</button>
-          <button type="button" class="chip" data-example="neg"><i class="fa-regular fa-thumbs-down"></i> Déçu</button>
+          <button type="button" class="chip" data-example="pos"><i class="fa-solid fa-heart"></i> Coup de cœur</button>
+          <button type="button" class="chip" data-example="neg"><i class="fa-solid fa-heart-crack"></i> Déception</button>
           <button type="button" class="chip" data-example="tricky"><i class="fa-solid fa-masks-theater"></i> Piège : « pas mauvais »</button>
+          <button type="button" class="chip" data-example="mixed"><i class="fa-solid fa-scale-balanced"></i> Mitigé</button>
         </div>
 
-        <div class="actions">
-          <button type="button" class="btn ghost" id="clear"><i class="fa-solid fa-eraser"></i> Effacer</button>
-          <button type="submit" class="btn primary" id="submit">
-            <i class="fa-solid fa-wand-magic-sparkles"></i><span>Analyser</span>
-          </button>
-        </div>
-        <p class="hint"><i class="fa-regular fa-keyboard"></i> Astuce : <kbd>Ctrl</kbd> + <kbd>Entrée</kbd> pour analyser</p>
+        <button type="submit" class="btn-primary" id="submit">
+          <i class="fa-solid fa-wand-magic-sparkles"></i><span>Analyser le sentiment</span>
+        </button>
+        <p class="hint"><kbd>Ctrl</kbd> + <kbd>Entrée</kbd> pour analyser</p>
       </form>
-      <div class="alert" id="alert" role="alert" hidden></div>
     </section>
 
     <div class="side">
-    <section class="card result" aria-labelledby="result-title">
-      <div class="card-head">
-        <h2 id="result-title"><i class="fa-solid fa-chart-simple"></i> Résultat</h2>
-      </div>
-      <div id="result" aria-live="polite">
-        <div class="empty">
-          <i class="fa-regular fa-comment-dots"></i>
-          <p>Le verdict du modèle apparaîtra ici.</p>
+      <section class="card result" aria-labelledby="result-title">
+        <div class="card-head">
+          <h2 id="result-title"><span class="h-ico"><i class="fa-solid fa-chart-pie"></i></span> Verdict</h2>
+          <button type="button" class="link-btn" id="copy" hidden><i class="fa-regular fa-copy"></i> Copier</button>
         </div>
-      </div>
-    </section>
+        <div id="result" aria-live="polite">
+          <div class="empty">
+            <div class="empty-art"><i class="fa-solid fa-film"></i></div>
+            <p><b>En attente d'un avis</b><br>Le verdict du modèle s'affichera ici.</p>
+          </div>
+        </div>
+      </section>
 
-    <section class="card history" aria-labelledby="history-title">
-      <div class="card-head">
-        <h2 id="history-title"><i class="fa-solid fa-clock-rotate-left"></i> Historique</h2>
-        <button type="button" class="link-btn" id="clear-history" hidden><i class="fa-solid fa-trash-can"></i> Vider</button>
-      </div>
-      <ul id="history-list" class="history-list"></ul>
-      <p class="empty small" id="history-empty">Aucune analyse pour l'instant. L'historique reste sur cet appareil.</p>
-    </section>
+      <section class="card history" aria-labelledby="history-title">
+        <div class="card-head">
+          <h2 id="history-title"><span class="h-ico"><i class="fa-solid fa-clock-rotate-left"></i></span> Historique</h2>
+          <button type="button" class="link-btn danger" id="clear-history" hidden><i class="fa-regular fa-trash-can"></i> Vider</button>
+        </div>
+        <div class="summary" id="summary" hidden>
+          <div class="summary-row">
+            <span><b id="sum-count">0 analyse</b></span>
+            <span><b id="sum-pos">0 %</b> positives</span>
+          </div>
+          <div class="split" aria-hidden="true"><span class="split-pos" id="split-pos"></span><span class="split-neg" id="split-neg"></span></div>
+          <div class="legend"><span><i class="sw pos"></i>Positifs</span><span><i class="sw neg"></i>Négatifs</span></div>
+        </div>
+        <ul id="history-list" class="history-list"></ul>
+        <p class="empty small" id="history-empty"><i class="fa-regular fa-folder-open"></i> Aucune analyse pour l'instant. L'historique reste sur cet appareil.</p>
+      </section>
     </div>
   </main>
 
   <footer class="footer">
-    <span><i class="fa-solid fa-diagram-project"></i> Projet MLOps : DVC · MLflow · FastAPI · Docker · Prometheus</span>
-    <span id="footer-model"></span>
+    <div class="stack">
+      <span><i class="fa-brands fa-python"></i> Python</span>
+      <span><i class="fa-solid fa-database"></i> DVC</span>
+      <span><i class="fa-solid fa-flask"></i> MLflow</span>
+      <span><i class="fa-solid fa-bolt"></i> FastAPI</span>
+      <span><i class="fa-brands fa-docker"></i> Docker</span>
+      <span><i class="fa-solid fa-fire"></i> Prometheus</span>
+    </div>
+    <span id="footer-model">Projet MLOps</span>
   </footer>
 
+  <div class="toasts" id="toasts" aria-live="assertive"></div>
   <script src="/static/app.js"></script>
 </body>
 </html>

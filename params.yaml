@@ -36,10 +36,12 @@ transformer:
   max_train_samples: 3000         # sous-échantillon supplémentaire pour le fine-tuning CPU
   max_eval_samples: 500
   epochs: 1
-  batch_size: 16
+  train_batch_size: 16            # avis par pas d'entraînement
   learning_rate: 5.0e-5
   weight_decay: 0.01
-  warmup_ratio: 0.1
+  warmup_steps: 20                # montée progressive du learning rate (~10 % des 188 pas)
+  logging_steps: 20               # affiche la loss tous les 20 pas
+  predict_batch_size: 32          # taille des paquets pour la prédiction
 
 optuna:
   baseline:
@@ -50,11 +52,17 @@ optuna:
   transformer:
     n_trials: 4
     learning_rate: [1.0e-5, 1.0e-4]
-    batch_size: [8, 16]
+    train_batch_size: [8, 16]
 
 mlflow:
+  tracking_uri: http://127.0.0.1:5000   # par défaut ; la variable MLFLOW_TRACKING_URI est prioritaire
   experiment_name: allocine-sentiment
   registered_model_name: allocine-sentiment
+
+outputs:                          # fiches produites par le pipeline (suivies par DVC)
+  baseline_run: models/baseline.json         # run MLflow + URI du modèle baseline
+  transformer_run: models/transformer.json   # run MLflow + URI du modèle CamemBERT
+  evaluation_report: reports/evaluation.json # scores des deux modèles sur le jeu de test
 
 registry:
   selection_metric: f1            # métrique utilisée pour choisir et promouvoir le meilleur modèle

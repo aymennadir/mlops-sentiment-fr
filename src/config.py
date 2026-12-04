@@ -27,3 +27,11 @@ def load_params(path: str | Path | None = None) -> dict[str, Any]:
     if not isinstance(params, dict):
         raise ValueError(f"{params_path} doit contenir un mapping YAML à la racine")
     return params
+
+
+def setup_mlflow(params: dict[str, Any]) -> None:
+    """Connecte MLflow (MLFLOW_TRACKING_URI, sinon params.yaml) et choisit l'expérience."""
+    import mlflow  # import local : le reste de la config n'a pas besoin de MLflow
+
+    mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", params["mlflow"]["tracking_uri"]))
+    mlflow.set_experiment(params["mlflow"]["experiment_name"])

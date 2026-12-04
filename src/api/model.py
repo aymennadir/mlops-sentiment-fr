@@ -57,6 +57,7 @@ class SentimentModel:
     alias: str
     version: int
     model_type: str
+    test_f1: float | None = None  # score de test recopié dans le registre (étape 5)
 
     @classmethod
     def from_registry(cls, name: str, alias: str, labels: dict[int, str]) -> "SentimentModel":
@@ -68,4 +69,12 @@ class SentimentModel:
             predictor = sklearn_predictor(mlflow.sklearn.load_model(uri), labels)
         else:
             predictor = transformers_predictor(mlflow.pyfunc.load_model(uri))
-        return cls(predictor, name, alias, int(version.version), model_type)
+        test_f1 = version.tags.get("test_f1")
+        return cls(
+            predictor,
+            name,
+            alias,
+            int(version.version),
+            model_type,
+            float(test_f1) if test_f1 is not None else None,
+        )

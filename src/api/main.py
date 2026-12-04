@@ -56,6 +56,7 @@ class HealthResponse(BaseModel):
     model_alias: str
     model_version: int | None = None
     model_type: str | None = None
+    model_test_f1: float | None = Field(None, description="F1 du modèle sur le jeu de test")
     max_chars: int = Field(description="Longueur maximale d'un avis accepté")
     error: str | None = None
 
@@ -116,6 +117,7 @@ def health(request: Request):
         model_alias=MODEL_ALIAS,
         model_version=model.version if model else None,
         model_type=model.model_type if model else None,
+        model_test_f1=model.test_f1 if model else None,
         max_chars=CFG["max_chars"],
         error=None if model else request.app.state.load_error,
     )

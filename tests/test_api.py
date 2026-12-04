@@ -16,7 +16,7 @@ def fake_predict(texts: list[str]) -> list[Prediction]:
 @pytest.fixture
 def client():
     """Client de test SANS le démarrage réel (lifespan) : on injecte le modèle à la main."""
-    app.state.model = SentimentModel(fake_predict, "modele-test", "production", 7, "faux")
+    app.state.model = SentimentModel(fake_predict, "modele-test", "production", 7, "faux", 0.93)
     app.state.load_error = None
     yield TestClient(app)
     app.state.model = None
@@ -35,6 +35,7 @@ def test_health_ok(client):
     body = res.json()
     assert body["status"] == "ok"
     assert body["model_version"] == 7
+    assert body["model_test_f1"] == 0.93
     assert body["max_chars"] == CFG["max_chars"]
 
 

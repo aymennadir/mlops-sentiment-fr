@@ -307,16 +307,28 @@ Prometheus ──► GET /metrics     compteurs et temps de réponse (étape 8)
 - un avis trop long (`api.max_chars` dans `params.yaml`) ;
 - un JSON mal formé.
 
-**L'interface web** (<http://127.0.0.1:8000>) :
-- **Saisie** : zone de texte avec compteur, 3 exemples à cliquer (dont le piège « pas
-  mauvais du tout »), raccourci **Ctrl + Entrée**.
-- **Verdict** : une carte verte ou rouge, avec une barre de confiance et le temps de calcul.
-- **Suivi** :
-  - un badge « En ligne · v2 camembert », lu sur `/health` ;
-  - un historique des 8 dernières analyses, gardé dans le navigateur ;
-  - des messages d'erreur clairs.
-- **Affichage** : mode sombre ; responsive, le résultat passe sous la zone de texte sur
-  mobile.
+**L'interface web** (<http://127.0.0.1:8000>), en HTML/CSS/JS simples, sans framework :
+- **En-tête** : un badge « En ligne · v2 » lu sur `/health`, avec un lien vers Swagger
+  (`/docs`) et un bouton de thème.
+- **Chiffres clés** : le modèle servi, son **F1 sur le test** (lu dans le registre MLflow et
+  renvoyé par `/health` dans `model_test_f1`) et la latence du dernier avis.
+- **Saisie** :
+  - une zone de texte avec compteurs de caractères et de mots ;
+  - 4 exemples à cliquer : coup de cœur, déception, le piège « pas mauvais », un avis mitigé ;
+  - le raccourci **Ctrl + Entrée**.
+- **Verdict** :
+  - une jauge circulaire pour la confiance ;
+  - une barre « négatif → neutre → positif » qui place l'avis ;
+  - le texte analysé, le temps de calcul et la version du modèle ;
+  - un bouton **Copier**.
+- **Historique** : les 8 dernières analyses, gardées dans le navigateur, avec le
+  pourcentage d'avis positifs et une barre de répartition.
+- **Affichage** :
+  - mode sombre et mode clair, retenus par le navigateur ;
+  - responsive : sur mobile, le verdict passe sous la zone de texte ;
+  - icônes Font Awesome ;
+  - un squelette animé pendant le calcul ;
+  - des notifications (toasts) en cas d'erreur.
 - **Lien partageable** : `/?q=ton texte` lance l'analyse directement.
 
 **Vérifié avec le vrai modèle** (CamemBERT v2, environ 100 ms par avis sur CPU) :
@@ -330,7 +342,7 @@ Prometheus ──► GET /metrics     compteurs et temps de réponse (étape 8)
 
 **Tests :** `tests/test_api.py` contient 13 tests, avec un **faux modèle**, donc rapides et
 sans MLflow. Ils couvrent :
-- `/health` dans les cas 200 et 503 ;
+- `/health` dans les cas 200 et 503 (dont la version et le F1 du modèle) ;
 - `/predict` ;
 - les 5 cas d'entrée invalide ;
 - `/metrics` ;

@@ -1,0 +1,50 @@
+# Règles d'alerte : Prometheus les évalue en continu.
+# Visibles dans Prometheus (menu Alerts) et comptées dans le tableau de bord Grafana.
+# « for » : la condition doit durer ce temps avant l'alerte (évite les fausses alertes).
+groups:
+  - name: sentiment-api
+    rules:
+      - alert: APIIndisponible
+        expr: up{job="sentiment-api"} == 0
+        for: 1m
+        labels:
+          severity: critique
+        annotations:
+          summary: "L'API de sentiment ne répond plus"
+          description: "Prometheus n'arrive plus à lire /metrics depuis 1 minute."
+
+      - alert: ReponsesLentes
+        expr: >
+          histogram_quantile(0.95,
+            sum by (le) (rate(sentiment_prediction_latency_seconds_bucket[5m]))) > 1
+        for: 5m
+        labels:
+          severity: alerte
+        annotations:
+          summary: "Prédictions lentes"
+          description: "5 % des prédictions prennent plus d'1 seconde depuis 5 minutes."
+
+      - alert: TauxErreursEleve
+        expr: >
+          sum(rate(api_requests_total{status=~"5.."}[5m]))
+            / sum(rate(api_requests_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critique
+        annotations:
+          summary: "Plus de 5 % d'erreurs serveur"
+          description: "L'API renvoie des erreurs 5xx sur plus de 5 % des requêtes."
+
+      - alert: ConfianceEnBaisse
+        # Sur des avis Allociné, la confiance moyenne est d'environ 0,95. Une baisse nette
+        # signale souvent des données différentes de l'entraînement (drift) : lancer
+        # python -m src.monitoring.drift_report pour le vérifier.
+        expr: >
+          sum(rate(sentiment_prediction_confidence_sum[5m]))
+            / sum(rate(sentiment_prediction_confidence_count[5m])) < 0.85
+        for: 2m
+        labels:
+          severity: alerte
+        annotations:
+          summary: "Le modèle est moins sûr de lui"
+          description: "Confiance moyenne sous 0,85 depuis 2 minutes : possible drift des données."

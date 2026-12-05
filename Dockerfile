@@ -24,7 +24,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # --- Étape 2 : image finale, sans uv ni cache de compilation ---
 FROM python:${PYTHON_VERSION}-slim
-RUN useradd --create-home --uid 1000 app
+# logs/ : journal des prédictions (étape 8), monté en volume par docker-compose
+RUN useradd --create-home --uid 1000 app && mkdir -p /app/logs && chown app /app/logs
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY params.yaml ./

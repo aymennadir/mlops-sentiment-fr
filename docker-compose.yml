@@ -51,6 +51,9 @@ services:
       MODEL_ALIAS:  # transmis seulement s'il est défini (.env) ; sinon api.model_alias de params.yaml
     ports:
       - "${API_PORT:-8000}:8000"
+    volumes:
+      # Journal des prédictions (étape 8) : écrit par l'API, lu par Evidently depuis la machine
+      - ./logs:/app/logs
     depends_on:
       mlflow:
         condition: service_healthy
@@ -66,6 +69,7 @@ services:
       - "${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     depends_on:
       - api
@@ -77,10 +81,13 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # le tableau de bord du projet s'ouvre directement après connexion
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/sentiment-api.json
     ports:
       - "${GRAFANA_PORT:-3000}:3000"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus

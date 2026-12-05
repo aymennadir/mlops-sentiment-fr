@@ -1,0 +1,13 @@
+# Grafana charge au démarrage les tableaux de bord JSON du dossier monitoring/grafana/dashboards/
+# (monté dans le conteneur). Ils sont donc versionnés dans Git, comme le code.
+apiVersion: 1
+
+providers:
+  - name: mlops-sentiment
+    folder: MLOps
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: true  # on peut tester des changements dans l'interface ; Git reste la référence
+    options:
+      path: /etc/grafana/dashboards

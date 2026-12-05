@@ -31,7 +31,7 @@ données versionnées → entraînement traçable → choix du meilleur modèle
 | 5 | Model Registry MLflow (staging → production) | ✅ Fait (voir ci-dessous) |
 | 6 | API FastAPI (`/predict`, `/health`, `/metrics`) + interface web | ✅ Fait (voir ci-dessous) |
 | 7 | Docker + docker-compose | ✅ Fait (voir ci-dessous) |
-| 8 | Monitoring : Prometheus, Grafana, Evidently | ⏳ |
+| 8 | Monitoring : Prometheus, Grafana, Evidently | ✅ Fait (voir ci-dessous) |
 | 9 | Simulation de drift + réentraînement automatique | ⏳ |
 | 10 | CI GitHub Actions | ⏳ |
 | 11 | README final | ⏳ |
@@ -458,6 +458,103 @@ maintenant le MLflow de Docker.
 | `docker compose down` puis `up` | L'API revient sur la production (v2), et l'historique Prometheus est conservé |
 | Sécurité | L'API tourne sous l'utilisateur `app` (uid 1000) ; ni `data/` ni `.env` dans l'image |
 
+### Étape 8 : surveiller le modèle en production
+
+Une fois l'API en ligne, deux choses peuvent mal tourner. Il faut donc deux surveillances :
+
+| | Question | Outil |
+|---|---|---|
+| **Le service** | L'API répond-elle ? Vite ? Avec des erreurs ? | Prometheus + Grafana |
+| **Les données** | Les avis reçus ressemblent-ils encore à ceux de l'entraînement ? | Evidently |
+
+Le 2e point est le piège du ML. Le modèle peut tourner parfaitement (API verte, réponses
+rapides) et pourtant se tromper **sans que personne le voie** : en production, on n'a pas la
+bonne réponse pour vérifier. C'est le **data drift** (dérive des données). Evidently le
+détecte **sans les vraies étiquettes**, en comparant les avis reçus aux avis d'entraînement.
+
+```
+ avis ──► API ──► /metrics ──► Prometheus ──► Grafana (tableau de bord + alertes)
+           │
+           └──► logs/predictions.jsonl (texte, verdict, confiance, date)
+                        │
+                        ▼
+   avis d'entraînement ──► Evidently ──► rapport HTML + reports/drift.json (drift : oui/non)
+                                                  └──► utilisé à l'étape 9 pour réentraîner
+```
+
+**Ce qui a été ajouté :**
+
+| Fichier | Rôle |
+|---|---|
+| `monitoring/grafana/dashboards/sentiment-api.json` | Le tableau de bord, chargé automatiquement par Grafana (aucun clic) |
+| `monitoring/prometheus/alerts.yml` | 4 règles d'alerte : API arrêtée, réponses lentes, trop d'erreurs, confiance en baisse |
+| `src/monitoring/prediction_log.py` | L'API écrit chaque prédiction dans `logs/predictions.jsonl` (hors de Git) |
+| `src/monitoring/features.py` | 5 indicateurs simples par texte : longueur, nombre de mots, longueur moyenne d'un mot, part de `#`/`@`/emojis/chiffres, part de majuscules |
+| `src/monitoring/drift_report.py` | Compare les 500 dernières prédictions à 1 000 avis d'entraînement avec Evidently |
+| `src/monitoring/simulate_traffic.py` | Simule des utilisateurs : avis Allociné (normal) ou tweets français (drift) |
+
+**Le tableau de bord Grafana** (<http://localhost:3000>, il s'ouvre directement) :
+
+![Tableau de bord Grafana : trafic normal puis tweets](docsEtape/images/grafana_etape8.png)
+
+- **En haut**, l'essentiel en un coup d'œil : l'API est-elle en ligne, quel modèle est servi,
+  combien de prédictions, la part d'avis positifs, la confiance moyenne et les alertes
+  actives.
+- **Trafic et rapidité** : prédictions par minute (positif en bleu, négatif en rouge), temps
+  de calcul (médiane et 95e centile).
+- **Signaux de drift** : la confiance du modèle (avec le seuil d'alerte en pointillés) et la
+  longueur des avis reçus.
+- **Santé technique** : requêtes par code HTTP et erreurs.
+- **Couleurs** : positif et négatif sont en **bleu et rouge**, pas en vert et rouge, pour
+  rester lisibles par les daltoniens. Le rouge vif et le jaune sont réservés aux états
+  (erreur, alerte).
+
+**Evidently compare 7 colonnes** entre les avis d'entraînement et les avis reçus :
+- les 5 indicateurs de texte, avec le test de Kolmogorov-Smirnov ;
+- la répartition positif/négatif, avec un Z-test ;
+- **le texte brut lui-même**. Evidently entraîne un petit classifieur qui essaie de deviner
+  si un texte vient de l'entraînement ou de la production. S'il y arrive trop bien (score
+  ≥ 0,95), les textes ont changé.
+
+Il y a **drift** quand au moins 50 % des colonnes ont dérivé (`monitoring.drift_threshold`
+dans `params.yaml`). Le rapport HTML détaille chaque colonne avec ses histogrammes :
+
+![Rapport Evidently sur les tweets : 7 colonnes sur 7 en drift](docsEtape/images/evidently_drift.png)
+
+**L'expérience, avec la vraie API dans Docker :**
+
+| | Trafic normal : 300 avis Allociné (jeu de test) | Drift : 1 000 tweets français |
+|---|---|---|
+| Précision du modèle | **94,7 %** | **75,1 %** (sur les 675 tweets positifs ou négatifs) |
+| Confiance moyenne | 0,943 | 0,715 |
+| Prédictions peu sûres (< 0,7) | 2 % | 49 % |
+| Longueur médiane (Grafana) | environ 400 caractères | environ 100 caractères |
+| Alerte Prometheus `ConfianceEnBaisse` | inactive | **déclenchée** |
+| Evidently | **pas de drift** : 0 colonne sur 7 | **drift détecté** : 7 colonnes sur 7 |
+
+Ce qu'il faut retenir :
+- Sur les tweets, le modèle **perd 20 points de précision**, alors que l'API reste verte et
+  rapide. Sans la surveillance des données, personne ne l'aurait vu.
+- En vraie production, on n'aurait **pas** la ligne « précision » (pas de bonnes réponses).
+  On l'a ici seulement parce que les données de test sont étiquetées. Les deux signaux
+  disponibles en production, **la confiance et le drift**, ont bien donné l'alerte.
+- Après le redémarrage de l'API, l'alerte `APIIndisponible` s'est déclenchée pendant le
+  chargement de CamemBERT, puis s'est résolue seule. Elle aussi fonctionne.
+
+**Vie privée (RGPD) :** le journal garde le texte des avis, parce qu'Evidently en a besoin.
+C'est sans risque ici (avis publics, fichier hors de Git), mais dans une vraie entreprise, il
+faudrait limiter la durée de conservation et retirer les données personnelles (noms,
+e-mails…) avant de les stocker.
+
+**Tests :** 10 tests de plus (51 au total) :
+- les indicateurs de texte, sur un exemple calculé à la main ;
+- le journal (ordre, lecture des dernières lignes, chemin réglable) ;
+- le sens des verdicts : une p-value **basse** veut dire drift, alors qu'un score de texte
+  **haut** veut dire drift ;
+- la décision par rapport au seuil ;
+- un petit cas réel avec Evidently ;
+- l'API écrit bien le journal, et elle répond quand même si l'écriture échoue.
+
 ---
 
 ## 3. Comment tout s'organise
@@ -479,7 +576,9 @@ maintenant le MLflow de Docker.
 | `Dockerfile`, `.dockerignore` | L'image Docker de l'API |
 | `docker-compose.yml` | Les 4 services : api, mlflow, prometheus, grafana |
 | `monitoring/` | Configuration de Prometheus et de Grafana |
-| `src/monitoring/` | Détection de drift (étapes 8 et 9) |
+| `src/monitoring/` | Surveillance des données : journal des prédictions, indicateurs de texte, rapport Evidently, simulateur de trafic |
+| `logs/predictions.jsonl` | Journal des prédictions de l'API (jamais committé) |
+| `reports/drift.json`, `reports/drift_report.html` | Résumé du dernier rapport de drift (versionné) et rapport complet (hors de Git) |
 | `tests/` | Tests automatiques |
 | `data/` | Les données, **gérées par DVC**, jamais par Git |
 | `dvc-storage/` | Le remote DVC local (copie de sauvegarde des données) |
@@ -552,11 +651,11 @@ valeur : DVC restaure le résultat depuis son cache, instantanément.
 
 > ⚠️ Depuis l'étape 3, changer les données relance aussi les entraînements. CamemBERT seul
 > prend environ 35 minutes, et le pipeline complet environ 50 minutes. Le serveur MLflow
-> (§ 4.9) doit être lancé **avant** `dvc repro`.
+> (§ 4.10) doit être lancé **avant** `dvc repro`.
 
 ### 4.4 Entraîner et évaluer les modèles
 
-Avec le serveur MLflow lancé (§ 4.9), les deux façons de faire :
+Avec le serveur MLflow lancé (§ 4.10), les deux façons de faire :
 
 ```powershell
 dvc repro                               # tout le pipeline, seules les étapes modifiées
@@ -605,7 +704,7 @@ versions, leurs tags et leurs alias.
 
 ### 4.5 Lancer l'API et l'interface web (étape 6)
 
-Le serveur MLflow doit tourner (§ 4.9) : l'API y charge le modèle `@production`.
+Le serveur MLflow doit tourner (§ 4.10) : l'API y charge le modèle `@production`.
 
 ```powershell
 uvicorn src.api.main:app --port 8000     # environ 20 s pour charger CamemBERT
@@ -635,7 +734,7 @@ Il faut **Docker Desktop**, lancé (la baleine en bas à droite doit indiquer «
 running »). La première fois, copier `.env.example` en `.env` est optionnel : sans `.env`,
 les valeurs par défaut sont utilisées.
 
-> ⚠️ Arrêter d'abord le serveur MLflow et l'uvicorn lancés à la main (§ 4.5 et § 4.9) :
+> ⚠️ Arrêter d'abord le serveur MLflow et l'uvicorn lancés à la main (§ 4.5 et § 4.10) :
 > Docker utilise les mêmes ports (5000 et 8000) et la même base `mlflow.db`.
 
 ```powershell
@@ -668,19 +767,44 @@ Remove-Item Env:MODEL_ALIAS; docker compose up -d api    # revenir à params.yam
 
 Après une modification du code de l'API : `docker compose up -d --build api`.
 
-### 4.7 Qualité du code
+### 4.7 Surveiller la production (étape 8)
+
+La plateforme Docker doit tourner (§ 4.6).
+
+```powershell
+python -m src.monitoring.simulate_traffic normal    # 300 avis Allociné (~2 min 30)
+python -m src.monitoring.simulate_traffic drift     # 1 000 tweets français (~5 min)
+python -m src.monitoring.drift_report               # Evidently : 500 dernières prédictions
+python -m src.monitoring.drift_report --last 200    # ou un autre nombre
+```
+
+Puis ouvrir :
+- <http://localhost:3000> : le tableau de bord Grafana (rafraîchi toutes les 10 s) ;
+- `reports/drift_report.html` : le rapport Evidently, à ouvrir dans le navigateur ;
+- <http://localhost:9090/alerts> : l'état des 4 règles d'alerte.
+
+**Démonstration pour le jury, en 10 minutes :**
+1. Lancer le trafic `normal`, puis `drift_report` : **pas de drift**.
+2. Lancer le trafic `drift` en montrant Grafana : la confiance passe sous le seuil
+   pointillé et les avis raccourcissent. Après 2 minutes, la tuile « Alertes actives »
+   devient rouge.
+3. Relancer `drift_report` : **drift détecté**, 7 colonnes sur 7. Ouvrir le rapport HTML.
+
+Pour repartir d'un journal vide : supprimer `logs/predictions.jsonl` (l'API le recrée).
+
+### 4.8 Qualité du code
 
 ```powershell
 ruff format src tests      # met le code en forme automatiquement
 ruff check src tests       # vérifie le style et les erreurs courantes
-pytest                     # lance tous les tests (41 tests, ~20 secondes)
+pytest                     # lance tous les tests (51 tests, ~1 min 30)
 pytest --cov=src           # tests + taux de couverture
 pytest tests/test_models.py -v   # un seul fichier de tests, en détail
 ```
 
 Toujours lancer `ruff format` **puis** `ruff check` **puis** `pytest` avant un commit.
 
-### 4.8 Git : committer proprement
+### 4.9 Git : committer proprement
 
 ```powershell
 git status                          # voir ce qui a changé
@@ -702,7 +826,7 @@ Préfixes de message utilisés :
 
 > ⚠️ **Ne jamais faire `git add .`** : on risque de committer des données ou des secrets.
 
-### 4.9 MLflow (à partir de l'étape 3)
+### 4.10 MLflow (à partir de l'étape 3)
 
 Dans un **second terminal** (environnement activé), lance le serveur et laisse-le tourner :
 
@@ -729,13 +853,13 @@ Dans chaque run MLflow, on trouve :
 | Metrics | `accuracy`, `f1` (validation), `test_accuracy`, `test_f1`, `train_seconds` (et `train_loss` pour CamemBERT) |
 | Artifacts | `confusion_matrix.png` (validation), `confusion_matrix_test.png` et le modèle (`model/`) |
 
-### 4.10 Makefile (optionnel)
+### 4.11 Makefile (optionnel)
 
 Le `Makefile` regroupe ces commandes (`make test`, `make repro`, `make up`, `make down`,
-`make logs`, `make ps`…). Il faut installer `make`
+`make logs`, `make ps`, `make traffic-normal`, `make drift`…). Il faut installer `make`
 (`winget install ezwinports.make`). Sans `make`, utilise les commandes ci-dessus.
 
-### 4.11 Régénérer les PDF de documentation
+### 4.12 Régénérer les PDF de documentation
 
 ```powershell
 python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.py
@@ -766,7 +890,7 @@ python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.
 | Activation du `.venv` refusée | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Lenteurs ou fichiers verrouillés | Le projet est dans OneDrive, qui synchronise `.venv` et les données. Le déplacer hors de OneDrive si besoin |
 | `dvc repro` → `ModuleNotFoundError: No module named 'mlflow'` | L'environnement n'est pas activé : DVC a pris le Python du système. Lancer `.venv\Scripts\Activate.ps1`, puis relancer |
-| Entraînement bloqué, ou `Connection refused` sur le port 5000 | Le serveur MLflow n'est pas lancé (§ 4.9) |
+| Entraînement bloqué, ou `Connection refused` sur le port 5000 | Le serveur MLflow n'est pas lancé (§ 4.10) |
 | `AttributeError: '_thread.RLock' object has no attribute '_recursion_count'` à la fin d'un script | Sans gravité : bug connu de Python 3.12.0, et le résultat est bon. Pour le faire disparaître : `winget upgrade Python.Python.3.12`, puis `python -m uv sync` |
 | `LOAD REPORT … UNEXPECTED lm_head … MISSING classifier` au chargement de CamemBERT | Normal : on remplace la tête « devine le mot » par une tête « positif/négatif », qui est entraînée ensuite |
 | `Running stage … is locked` ou `Unable to acquire lock` | Un autre `dvc repro` tourne déjà. Attendre qu'il finisse : ne jamais en lancer deux à la fois |
@@ -778,9 +902,13 @@ python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.
 | `[Errno 10048] ... address already in use` au lancement d'uvicorn | Une API tourne déjà sur le port 8000. La fermer, ou lancer sur un autre port : `--port 8001` |
 | `docker compose` → `failed to connect to the docker API ... dockerDesktopLinuxEngine` | Docker Desktop n'est pas lancé. L'ouvrir depuis le menu Démarrer et attendre « Engine running » |
 | `docker compose up` → `Bind for 0.0.0.0:5000 failed: port is already allocated` (ou 8000) | Un MLflow ou un uvicorn lancé à la main tourne encore. Le fermer, ou changer `MLFLOW_PORT` / `API_PORT` dans `.env` |
-| `docker compose up` → `bind source path does not exist: .../mlflow.db` | Pas encore de base MLflow (projet tout juste cloné). Lancer d'abord le pipeline avec le MLflow local (§ 4.9 puis `dvc repro`) |
+| `docker compose up` → `bind source path does not exist: .../mlflow.db` | Pas encore de base MLflow (projet tout juste cloné). Lancer d'abord le pipeline avec le MLflow local (§ 4.10 puis `dvc repro`) |
 | Conteneur `api` en `unhealthy` | `docker compose logs api` donne la raison (souvent : alias absent du registre). Corriger, puis `docker compose restart api` |
 | Grafana : « Invalid username or password » | Le mot de passe a été changé à la 1re connexion, ou `.env` a été modifié après. Il est gardé dans le volume : `docker compose down -v` remet tout à zéro (efface aussi l'historique Prometheus) |
+| `drift_report` → « Seulement N prédiction(s) … il en faut au moins 50 » | Le journal est presque vide : envoyer du trafic (§ 4.7) ou utiliser l'interface web, puis relancer |
+| Grafana : tuiles « pas de trafic récent » ou graphiques vides | Normal sans trafic : les moyennes portent sur les 2 dernières minutes. Envoyer du trafic (§ 4.7) |
+| Alerte `APIIndisponible` juste après `docker compose up` | Normal : l'API ne répond pas pendant le chargement de CamemBERT (~30 s à 1 min). L'alerte se résout seule |
+| `RuntimeError: Dataset scripts are no longer supported` | Le jeu de tweets utilise un ancien format de `datasets`. Le simulateur lit directement le fichier JSONL du dépôt (`monitoring.drift_dataset_file`) : ne pas utiliser `load_dataset` dessus |
 | Les runs Optuna encombrent la liste MLflow | Dans l'interface, cliquer sur le **+** à gauche d'un run `optuna-*` pour déplier ses essais, ou filtrer avec `attributes.run_name LIKE 'optuna%'` |
 
 ---

@@ -370,15 +370,19 @@ const STEPS = [
     tools: ["Docker", "docker-compose", "uv"],
   },
   {
-    n: 8, phase: "p4", status: "todo", icon: "fa-solid fa-chart-line", title: "Monitoring",
+    n: 8, phase: "p4", status: "done", icon: "fa-solid fa-chart-line", title: "Monitoring",
     leaves: [["fa-solid fa-fire", "Prometheus"], ["fa-solid fa-table-cells-large", "Grafana"], ["fa-solid fa-magnifying-glass", "Evidently"]],
     what: "On surveille l'API (trafic, latence, erreurs) et les données reçues (ressemblent-elles à l'entraînement ?).",
     why: "Un modèle se dégrade en silence quand le monde change. Il faut le voir avant les utilisateurs.",
     points: [
-      "<b>Prometheus</b> collecte les métriques de <code>/metrics</code>.",
-      "<b>Grafana</b> les affiche dans des tableaux de bord.",
-      "<b>Evidently</b> compare les nouvelles données aux données d'entraînement (rapport de drift).",
+      "<b>Prometheus</b> collecte les métriques de <code>/metrics</code> et évalue 4 règles d'alerte (API arrêtée, lenteur, erreurs, confiance en baisse).",
+      "<b>Grafana</b> : un tableau de bord chargé automatiquement depuis Git (trafic, latence, confiance, longueur des avis).",
+      "L'API écrit chaque prédiction dans un <b>journal</b> ; <b>Evidently</b> compare les 500 dernières aux avis d'entraînement (7 colonnes, dont le texte brut).",
+      "Un <b>simulateur</b> envoie des avis Allociné (normal) ou des tweets français (drift).",
     ],
+    result: "Avis Allociné : précision 94,7 %, confiance 0,94, <b>pas de drift</b> (0/7). Tweets : précision <b>75,1 %</b>, confiance 0,72, alerte « confiance en baisse » déclenchée, <b>drift détecté</b> (7/7).",
+    files: ["monitoring/grafana/dashboards/sentiment-api.json", "monitoring/prometheus/alerts.yml", "src/monitoring/", "tests/test_monitoring.py"],
+    cmd: "python -m src.monitoring.simulate_traffic normal\npython -m src.monitoring.simulate_traffic drift\npython -m src.monitoring.drift_report",
     tools: ["Prometheus", "Grafana", "Evidently AI"],
   },
   {

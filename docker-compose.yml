@@ -1,0 +1,91 @@
+# Toute la plateforme en une commande :   docker compose up -d --build
+#
+#   api        FastAPI + interface web         http://localhost:8000
+#   mlflow     suivi des expériences + registre http://localhost:5000
+#   prometheus collecte les métriques de l'API  http://localhost:9090
+#   grafana    tableaux de bord                 http://localhost:3000
+#
+# Les ports et les identifiants Grafana se règlent dans .env (voir .env.example).
+name: mlops-sentiment
+
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0  # même version que uv.lock
+    # Reprend le registre et les modèles déjà entraînés (mlflow.db + mlartifacts/).
+    # --allowed-hosts : MLflow 3 refuse par défaut les noms d'hôte autres que localhost ;
+    # l'API l'appelle sous le nom « mlflow » sur le réseau Docker.
+    command: >
+      mlflow server
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/mlartifacts
+      --host 0.0.0.0 --port 5000 --workers 2
+      --allowed-hosts mlflow,mlflow:5000,localhost,localhost:${MLFLOW_PORT:-5000},127.0.0.1,127.0.0.1:${MLFLOW_PORT:-5000}
+    environment:
+      MLFLOW_DISABLE_AGENT_HINT: "1"
+    ports:
+      - "${MLFLOW_PORT:-5000}:5000"
+    volumes:
+      # create_host_path: false → erreur claire si le fichier manque, au lieu de créer
+      # un dossier vide « mlflow.db » (lancer d'abord le pipeline : dvc repro).
+      - type: bind
+        source: ./mlflow.db
+        target: /mlflow/mlflow.db
+        bind: { create_host_path: false }
+      - type: bind
+        source: ./mlartifacts
+        target: /mlflow/mlartifacts
+        bind: { create_host_path: false }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  api:
+    build: .
+    image: allocine-sentiment-api:latest
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MODEL_ALIAS:  # transmis seulement s'il est défini (.env) ; sinon api.model_alias de params.yaml
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:

@@ -1,0 +1,8 @@
+# Liste blanche : on exclut tout, puis on n'autorise que ce dont l'image a besoin.
+# Ainsi, ni les données, ni les modèles, ni .venv, ni .env (secrets) n'entrent dans l'image.
+*
+!pyproject.toml
+!uv.lock
+!params.yaml
+!src/
+**/__pycache__

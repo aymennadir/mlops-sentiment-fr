@@ -19,6 +19,8 @@ htmlcov/
 /mlartifacts/
 mlflow.db
 /logs/
+# Rapport HTML Evidently (plusieurs Mo, régénérable) ; le résumé reports/drift.json est versionné
+/reports/drift_report.html
 
 # --- Remote DVC local (simule un stockage distant) ---
 /dvc-storage/

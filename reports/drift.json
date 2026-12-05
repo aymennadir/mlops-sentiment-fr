@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-05T15:52:15+00:00",
+  "taille_reference": 1000,
+  "taille_courante": 500,
+  "periode_courante": [
+    "2026-12-05T15:49:21+00:00",
+    "2026-12-05T15:51:35+00:00"
+  ],
+  "versions_modele": [
+    2
+  ],
+  "part_colonnes_en_drift": 1.0,
+  "seuil_drift": 0.5,
+  "drift_detecte": true,
+  "colonnes_en_drift": [
+    "nb_caracteres",
+    "nb_mots",
+    "longueur_mot_moyenne",
+    "part_non_lettres",
+    "part_majuscules",
+    "etiquette",
+    "texte"
+  ],
+  "confiance_moyenne": 0.7122,
+  "part_faible_confiance": 0.494,
+  "part_positifs": 0.662,
+  "colonnes": {
+    "nb_caracteres": {
+      "methode": "K-S p_value",
+      "score": 0.0,
+      "seuil": 0.05,
+      "drift": true
+    },
+    "nb_mots": {
+      "methode": "K-S p_value",
+      "score": 0.0,
+      "seuil": 0.05,
+      "drift": true
+    },
+    "longueur_mot_moyenne": {
+      "methode": "K-S p_value",
+      "score": 0.0,
+      "seuil": 0.05,
+      "drift": true
+    },
+    "part_non_lettres": {
+      "methode": "K-S p_value",
+      "score": 0.0,
+      "seuil": 0.05,
+      "drift": true
+    },
+    "part_majuscules": {
+      "methode": "K-S p_value",
+      "score": 0.0,
+      "seuil": 0.05,
+      "drift": true
+    },
+    "etiquette": {
+      "methode": "Z-test p_value",
+      "score": 0.0,
+      "seuil": 0.05,
+      "drift": true
+    },
+    "texte": {
+      "methode": "Percentile text content drift",
+      "score": 0.990458,
+      "seuil": 0.95,
+      "drift": true
+    }
+  }
+}

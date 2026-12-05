@@ -1627,19 +1627,13 @@ wheels = [
 name = "mlops-sentiment-fr"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["dev", "train"]
 dependencies = [
-    { name = "accelerate" },
-    { name = "datasets" },
-    { name = "dvc" },
-    { name = "evidently" },
     { name = "fastapi" },
-    { name = "matplotlib" },
     { name = "mlflow" },
     { name = "numpy" },
-    { name = "optuna" },
     { name = "pandas" },
     { name = "prometheus-client" },
-    { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
@@ -1658,21 +1652,23 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+train = [
+    { name = "accelerate" },
+    { name = "datasets" },
+    { name = "dvc" },
+    { name = "evidently" },
+    { name = "matplotlib" },
+    { name = "optuna" },
+    { name = "pyarrow" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "accelerate", specifier = ">=1.0" },
-    { name = "datasets", specifier = ">=3.0" },
-    { name = "dvc", specifier = ">=3.55" },
-    { name = "evidently", specifier = ">=0.7" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "matplotlib", specifier = ">=3.9" },
     { name = "mlflow", specifier = ">=2.17" },
     { name = "numpy", specifier = ">=1.26" },
-    { name = "optuna", specifier = ">=4.0" },
     { name = "pandas", specifier = ">=2.2,<3" },
     { name = "prometheus-client", specifier = ">=0.21" },
-    { name = "pyarrow", specifier = ">=17.0" },
     { name = "pydantic", specifier = ">=2.8" },
     { name = "pydantic-settings", specifier = ">=2.5" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -1689,6 +1685,15 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-cov", specifier = ">=5.0" },
     { name = "ruff", specifier = ">=0.7" },
+]
+train = [
+    { name = "accelerate", specifier = ">=1.0" },
+    { name = "datasets", specifier = ">=3.0" },
+    { name = "dvc", specifier = ">=3.55" },
+    { name = "evidently", specifier = ">=0.7" },
+    { name = "matplotlib", specifier = ">=3.9" },
+    { name = "optuna", specifier = ">=4.0" },
+    { name = "pyarrow", specifier = ">=17.0" },
 ]
 
 [[package]]

@@ -108,3 +108,15 @@ monitoring:                       # surveillance (étape 8)
   report_html: reports/drift_report.html   # rapport Evidently (lourd : hors de Git)
   report_json: reports/drift.json          # résumé : part de colonnes en drift, décision
   pushgateway_url: http://127.0.0.1:9091   # résultats des tâches ponctuelles pour Prometheus (variable PUSHGATEWAY_URL prioritaire)
+
+retrain:                          # réentraînement automatique après un drift (étape 9)
+  model: transformer              # transformer (CamemBERT, ~45 min sur CPU) ou baseline (~2 min, démo)
+  annotation_file: data/french/train.jsonl   # « annotateur » simulé : vraies étiquettes des tweets reçus
+  drift_test_file: data/french/test.jsonl    # tweets jamais envoyés à l'API : test des nouvelles données
+  max_texts: 5000                 # textes reçus depuis le dernier réentraînement envoyés à l'annotation (au plus)
+  min_annotated: 100              # en dessous, pas assez de textes annotés pour réentraîner
+  min_gain: 0.0                   # gain de F1 exigé sur les nouvelles données pour promouvoir
+  max_regression: 0.01            # baisse de F1 tolérée sur les avis Allociné (contre l'« oubli »)
+  restart_api: true               # redémarrer le conteneur api après une promotion
+  check_interval_minutes: 30      # mode --watch : une vérification toutes les 30 min
+  report: reports/retrain.json    # résumé du dernier réentraînement (décision et scores)

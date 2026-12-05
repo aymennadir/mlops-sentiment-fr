@@ -5,7 +5,7 @@ UV ?= uv
 RUN := $(UV) run
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-all repro dag metrics push pull mlflow-ui registry rollback api docker-build up down logs ps clean
+.PHONY: help install lint format test test-all repro dag metrics push pull mlflow-ui registry rollback api docker-build up down logs ps traffic-normal traffic-drift drift clean
 
 help: ## Affiche cette aide
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -68,6 +68,15 @@ logs: ## Affiche les journaux de l'API Docker en continu
 
 ps: ## Affiche l'état des conteneurs (healthy / unhealthy)
 	docker compose ps
+
+traffic-normal: ## Envoie 300 avis Allociné à l'API (trafic normal)
+	$(RUN) python -m src.monitoring.simulate_traffic normal
+
+traffic-drift: ## Envoie 1000 tweets à l'API (trafic qui dérive)
+	$(RUN) python -m src.monitoring.simulate_traffic drift
+
+drift: ## Rapport Evidently : dernières prédictions vs données d'entraînement
+	$(RUN) python -m src.monitoring.drift_report
 
 clean: ## Supprime les caches Python / pytest / ruff
 	$(RUN) python -c "import pathlib, shutil; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('*') if p.name in {'__pycache__', '.pytest_cache', '.ruff_cache'} and '.venv' not in p.parts]"

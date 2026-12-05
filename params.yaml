@@ -107,3 +107,4 @@ monitoring:                       # surveillance (étape 8)
   drift_size: 1000
   report_html: reports/drift_report.html   # rapport Evidently (lourd : hors de Git)
   report_json: reports/drift.json          # résumé : part de colonnes en drift, décision
+  pushgateway_url: http://127.0.0.1:9091   # résultats des tâches ponctuelles pour Prometheus (variable PUSHGATEWAY_URL prioritaire)

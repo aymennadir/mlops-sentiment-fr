@@ -10,8 +10,11 @@ Compare, sans avoir besoin des vraies étiquettes :
   les deux groupes : s'il y arrive trop bien, les textes ont changé) ;
 - la répartition positif/négatif.
 
-Sorties : un rapport HTML à ouvrir dans le navigateur et un résumé JSON (utilisé à l'étape 9
-pour décider d'un réentraînement).
+La référence : les avis d'entraînement, ou, après un réentraînement (étape 9), les données
+récentes enregistrées avec le modèle en production.
+
+Sorties : un rapport HTML à ouvrir dans le navigateur, un résumé JSON (utilisé à l'étape 9
+pour décider d'un réentraînement) et des métriques déposées au Pushgateway pour Grafana.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from typing import Any
 import pandas as pd
 
 from src.config import load_params
-from src.monitoring import prediction_log
+from src.monitoring import prediction_log, pushgateway
 from src.monitoring.features import FEATURES, text_features
 
 TEXT, LABEL = "texte", "etiquette"
@@ -40,16 +43,50 @@ def to_frame(texts: list[str], labels: list[str]) -> pd.DataFrame:
     return frame
 
 
-def reference_frame(params: dict[str, Any]) -> pd.DataFrame:
-    """Échantillon des avis d'entraînement (vraies étiquettes : le modèle a ~93 % de F1,
-    sa répartition prédite est donc très proche de la vraie)."""
-    data, labels = params["data"], params["labels"]
-    train = pd.read_parquet(Path(data["processed_dir"]) / "train.parquet")
-    size = min(params["monitoring"]["reference_size"], len(train))
-    sample = train.sample(size, random_state=params["seed"])
-    return to_frame(
-        sample[data["text_column"]].tolist(), sample[data["label_column"]].map(labels).tolist()
-    )
+REFERENCE_ARTIFACT = "reference/reference.parquet"  # colonnes text, label (noms)
+
+
+def production_reference(params: dict[str, Any]) -> tuple[pd.DataFrame, str] | None:
+    """Référence enregistrée avec le modèle en production (étape 9), ou None.
+
+    Après un réentraînement sur des données nouvelles, ces données deviennent la « nouvelle
+    normale » : sans cela, le drift resterait détecté et relancerait l'entraînement en boucle.
+    Comme la référence est rangée avec le modèle, un rollback restaure aussi l'ancienne."""
+    import mlflow  # imports locaux : inutiles quand on teste le reste du module
+    from mlflow import MlflowClient
+    from mlflow.exceptions import MlflowException
+
+    from src.config import tracking_uri
+
+    name = params["mlflow"]["registered_model_name"]
+    alias = params["registry"]["production_alias"]
+    try:
+        mlflow.set_tracking_uri(tracking_uri(params))
+        version = MlflowClient().get_model_version_by_alias(name, alias)
+        run_id = version.tags.get("run_id") or version.run_id
+        path = mlflow.artifacts.download_artifacts(run_id=run_id, artifact_path=REFERENCE_ARTIFACT)
+    except (MlflowException, OSError):  # ancien modèle sans référence, ou MLflow arrêté
+        return None
+    return pd.read_parquet(path), f"données du réentraînement de la version {version.version}"
+
+
+def reference_frame(params: dict[str, Any]) -> tuple[pd.DataFrame, str]:
+    """La référence d'Evidently et sa description.
+
+    Par défaut : un échantillon des avis d'entraînement (vraies étiquettes : le modèle a
+    ~93 % de F1, sa répartition prédite est donc très proche de la vraie)."""
+    data, labels, size = params["data"], params["labels"], params["monitoring"]["reference_size"]
+    found = production_reference(params)
+    if found is not None:
+        reference, source = found
+    else:
+        train = pd.read_parquet(Path(data["processed_dir"]) / "train.parquet")
+        reference = pd.DataFrame(
+            {"text": train[data["text_column"]], "label": train[data["label_column"]].map(labels)}
+        )
+        source = "avis Allociné d'entraînement (train.parquet)"
+    sample = reference.sample(min(size, len(reference)), random_state=params["seed"])
+    return to_frame(sample["text"].tolist(), sample["label"].tolist()), source
 
 
 def column_verdicts(snapshot_dict: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -95,6 +132,7 @@ def summarize(
     records: list[dict[str, Any]],
     reference_size: int,
     cfg: dict[str, Any],
+    reference_source: str = "",
 ) -> dict[str, Any]:
     """Résumé lisible : part des colonnes en drift et décision par rapport au seuil."""
     drifted = [col for col, v in verdicts.items() if v["drift"]]
@@ -102,6 +140,7 @@ def summarize(
     scores = [r["score"] for r in records]
     return {
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
+        "reference": reference_source,
         "taille_reference": reference_size,
         "taille_courante": len(records),
         "periode_courante": [records[0]["timestamp"], records[-1]["timestamp"]],
@@ -119,29 +158,47 @@ def summarize(
     }
 
 
-def drift_report(params: dict[str, Any], last: int | None = None) -> dict[str, Any] | None:
-    """Compare les dernières prédictions du journal aux avis d'entraînement.
-    Renvoie le résumé, ou None s'il n'y a pas assez de prédictions pour conclure."""
+def drift_report(
+    params: dict[str, Any], last: int | None = None, since: str | None = None
+) -> dict[str, Any] | None:
+    """Compare les dernières prédictions du journal à la référence.
+
+    since : ne garder que les prédictions reçues après cette date (étape 9 : depuis le
+    dernier réentraînement). Renvoie le résumé, ou None s'il n'y a pas assez de prédictions
+    pour conclure."""
     cfg = params["monitoring"]
     log = prediction_log.log_path(params)
-    records = prediction_log.read_last(log, last or cfg["current_window"])
+    records = prediction_log.read_last(log, last or cfg["current_window"], since)
     if len(records) < cfg["min_current"]:
+        after = f" reçues après {since}" if since else ""
         print(
-            f"Seulement {len(records)} prédiction(s) dans {log} : il en faut au moins "
+            f"Seulement {len(records)} prédiction(s){after} dans {log} : il en faut au moins "
             f"{cfg['min_current']} pour un test statistique fiable. "
             "Envoyer du trafic : python -m src.monitoring.simulate_traffic normal"
         )
         return None
 
-    reference = reference_frame(params)
+    reference, source = reference_frame(params)
     current = to_frame([r["text"] for r in records], [r["label"] for r in records])
     snapshot, verdicts = run_drift(reference, current, cfg["drift_threshold"])
-    summary = summarize(verdicts, records, len(reference), cfg)
+    summary = summarize(verdicts, records, len(reference), cfg, source)
 
     html, report = Path(cfg["report_html"]), Path(cfg["report_json"])
     html.parent.mkdir(parents=True, exist_ok=True)
     snapshot.save_html(str(html))
     report.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    pushgateway.push(
+        params,
+        "drift_report",
+        {
+            "evidently_drift_share": (
+                "Part des colonnes en drift",
+                summary["part_colonnes_en_drift"],
+            ),
+            "evidently_drift_detected": ("1 si drift détecté", int(summary["drift_detecte"])),
+            "evidently_current_size": ("Prédictions comparées", summary["taille_courante"]),
+        },
+    )
     return summary
 
 
@@ -155,6 +212,7 @@ def main() -> None:
     if summary is None:
         return
     verdict = "DRIFT DÉTECTÉ" if summary["drift_detecte"] else "pas de drift"
+    print(f"Référence : {summary['reference']}")
     print(
         f"{verdict} : {len(summary['colonnes_en_drift'])}/{len(summary['colonnes'])} "
         f"colonnes ({summary['part_colonnes_en_drift']:.0%}, seuil "

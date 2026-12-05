@@ -38,9 +38,18 @@ def append(path: Path, text: str, label: str, score: float, model_version: int) 
             f.write(line)
 
 
-def read_last(path: Path, n: int) -> list[dict[str, Any]]:
-    """Les n dernières prédictions du journal (les plus récentes), sans tout charger."""
+def read_last(path: Path, n: int, since: str | None = None) -> list[dict[str, Any]]:
+    """Les n dernières prédictions du journal (les plus récentes).
+
+    since : date ISO ; seules les prédictions postérieures comptent (par exemple, celles
+    reçues depuis le dernier réentraînement)."""
     if not path.is_file():
         return []
+    last: deque[dict[str, Any]] = deque(maxlen=n)
     with path.open(encoding="utf-8") as f:
-        return [json.loads(line) for line in deque(f, maxlen=n) if line.strip()]
+        for line in f:
+            if line.strip():
+                record = json.loads(line)
+                if since is None or record["timestamp"] > since:
+                    last.append(record)
+    return list(last)

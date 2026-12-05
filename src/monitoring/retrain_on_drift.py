@@ -242,8 +242,8 @@ def retrain(
             mlflow.log_figure(confusion_figure(test["label"], preds), f"confusion_test_{name}.png")
             print(f"  candidat, test {name:18} : {metrics}")
 
-        # La nouvelle référence d'Evidently : les textes récents, avec les réponses du
-        # nouveau modèle (ce qu'on attend de lui en production à partir de maintenant).
+        # Une référence de plus pour Evidently (à côté des avis d'entraînement) : les textes
+        # récents, avec les réponses du nouveau modèle (ce qu'il sait maintenant traiter).
         names = pd.Series(predict(window_texts)).map(params["labels"])
         with tempfile.TemporaryDirectory() as tmp:
             reference = Path(tmp) / "reference.parquet"

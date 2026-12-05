@@ -10,8 +10,9 @@ Compare, sans avoir besoin des vraies étiquettes :
   les deux groupes : s'il y arrive trop bien, les textes ont changé) ;
 - la répartition positif/négatif.
 
-La référence : les avis d'entraînement, ou, après un réentraînement (étape 9), les données
-récentes enregistrées avec le modèle en production.
+Les références : les avis d'entraînement et, après un réentraînement (étape 9), les données
+récentes enregistrées avec le modèle en production. Il y a drift seulement si les textes
+reçus ne ressemblent à aucune d'elles : la comparaison retenue est la plus proche.
 
 Sorties : un rapport HTML à ouvrir dans le navigateur, un résumé JSON (utilisé à l'étape 9
 pour décider d'un réentraînement) et des métriques déposées au Pushgateway pour Grafana.
@@ -49,9 +50,9 @@ REFERENCE_ARTIFACT = "reference/reference.parquet"  # colonnes text, label (noms
 def production_reference(params: dict[str, Any]) -> tuple[pd.DataFrame, str] | None:
     """Référence enregistrée avec le modèle en production (étape 9), ou None.
 
-    Après un réentraînement sur des données nouvelles, ces données deviennent la « nouvelle
-    normale » : sans cela, le drift resterait détecté et relancerait l'entraînement en boucle.
-    Comme la référence est rangée avec le modèle, un rollback restaure aussi l'ancienne."""
+    Après un réentraînement sur des données nouvelles, ces données deviennent une « normale »
+    de plus : sans cela, le drift resterait détecté et relancerait l'entraînement en boucle.
+    Comme la référence est rangée avec le modèle, un rollback la retire aussi."""
     import mlflow  # imports locaux : inutiles quand on teste le reste du module
     from mlflow import MlflowClient
     from mlflow.exceptions import MlflowException
@@ -70,23 +71,40 @@ def production_reference(params: dict[str, Any]) -> tuple[pd.DataFrame, str] | N
     return pd.read_parquet(path), f"données du réentraînement de la version {version.version}"
 
 
-def reference_frame(params: dict[str, Any]) -> tuple[pd.DataFrame, str]:
-    """La référence d'Evidently et sa description.
+def reference_frames(params: dict[str, Any]) -> list[tuple[pd.DataFrame, str]]:
+    """Les références d'Evidently (ce que le modèle en production a appris), décrites.
 
-    Par défaut : un échantillon des avis d'entraînement (vraies étiquettes : le modèle a
-    ~93 % de F1, sa répartition prédite est donc très proche de la vraie)."""
+    Toujours un échantillon des avis d'entraînement (vraies étiquettes : le modèle a ~93 %
+    de F1, sa répartition prédite est donc très proche de la vraie). Après un
+    réentraînement, en plus les données récentes enregistrées avec le modèle : il a été
+    entraîné sur les deux, les avis Allociné restent donc « normaux »."""
     data, labels, size = params["data"], params["labels"], params["monitoring"]["reference_size"]
-    found = production_reference(params)
-    if found is not None:
-        reference, source = found
-    else:
-        train = pd.read_parquet(Path(data["processed_dir"]) / "train.parquet")
-        reference = pd.DataFrame(
-            {"text": train[data["text_column"]], "label": train[data["label_column"]].map(labels)}
+    train = pd.read_parquet(Path(data["processed_dir"]) / "train.parquet")
+    found = [
+        (
+            pd.DataFrame(
+                {
+                    "text": train[data["text_column"]],
+                    "label": train[data["label_column"]].map(labels),
+                }
+            ),
+            "avis Allociné d'entraînement (train.parquet)",
         )
-        source = "avis Allociné d'entraînement (train.parquet)"
-    sample = reference.sample(min(size, len(reference)), random_state=params["seed"])
-    return to_frame(sample["text"].tolist(), sample["label"].tolist()), source
+    ]
+    recent = production_reference(params)
+    if recent is not None:
+        found.append(recent)
+    frames = []
+    for reference, source in found:
+        sample = reference.sample(min(size, len(reference)), random_state=params["seed"])
+        frames.append((to_frame(sample["text"].tolist(), sample["label"].tolist()), source))
+    return frames
+
+
+def closest(results: list[tuple[dict[str, Any], Any]]) -> tuple[dict[str, Any], Any]:
+    """La comparaison avec la référence la plus proche (la plus faible part de colonnes en
+    drift). En cas d'égalité, la première : les avis d'entraînement."""
+    return min(results, key=lambda result: result[0]["part_colonnes_en_drift"])
 
 
 def column_verdicts(snapshot_dict: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -178,10 +196,15 @@ def drift_report(
         )
         return None
 
-    reference, source = reference_frame(params)
     current = to_frame([r["text"] for r in records], [r["label"] for r in records])
-    snapshot, verdicts = run_drift(reference, current, cfg["drift_threshold"])
-    summary = summarize(verdicts, records, len(reference), cfg, source)
+    results = []
+    for reference, source in reference_frames(params):
+        snapshot, verdicts = run_drift(reference, current, cfg["drift_threshold"])
+        results.append((summarize(verdicts, records, len(reference), cfg, source), snapshot))
+    summary, snapshot = closest(results)
+    summary["part_par_reference"] = {
+        s["reference"]: s["part_colonnes_en_drift"] for s, _ in results
+    }
 
     html, report = Path(cfg["report_html"]), Path(cfg["report_json"])
     html.parent.mkdir(parents=True, exist_ok=True)
@@ -212,7 +235,9 @@ def main() -> None:
     if summary is None:
         return
     verdict = "DRIFT DÉTECTÉ" if summary["drift_detecte"] else "pas de drift"
-    print(f"Référence : {summary['reference']}")
+    for source, share in summary["part_par_reference"].items():
+        print(f"Comparé à {source} : {share:.0%} des colonnes en drift")
+    print(f"Référence la plus proche : {summary['reference']}")
     print(
         f"{verdict} : {len(summary['colonnes_en_drift'])}/{len(summary['colonnes'])} "
         f"colonnes ({summary['part_colonnes_en_drift']:.0%}, seuil "

@@ -88,6 +88,16 @@ def test_summary_decides_drift_from_the_share_of_drifted_columns():
     assert drift_report.summarize(verdicts, records(10), 1000, CFG)["drift_detecte"] is False
 
 
+def test_drift_is_judged_against_the_closest_reference():
+    # Après un réentraînement sur des tweets, le modèle connaît les avis ET les tweets :
+    # un trafic de tweets n'est pas un drift s'il ressemble à la référence « tweets ».
+    avis = ({"reference": "avis", "part_colonnes_en_drift": 1.0}, "rapport avis")
+    tweets = ({"reference": "tweets", "part_colonnes_en_drift": 0.0}, "rapport tweets")
+    assert drift_report.closest([avis, tweets]) == tweets
+    egalite = ({"reference": "tweets", "part_colonnes_en_drift": 1.0}, "rapport tweets")
+    assert drift_report.closest([avis, egalite]) == avis  # égalité : les avis d'entraînement
+
+
 def test_drift_report_waits_for_enough_predictions(tmp_path, monkeypatch, capsys):
     log = tmp_path / "predictions.jsonl"
     prediction_log.append(log, "un seul avis", "positif", 0.9, 2)

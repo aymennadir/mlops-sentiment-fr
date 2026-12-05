@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-05T17:47:45+00:00",
+  "modele": "transformer",
+  "drift": {
+    "part_colonnes_en_drift": 1.0,
+    "colonnes_en_drift": [
+      "nb_caracteres",
+      "nb_mots",
+      "longueur_mot_moyenne",
+      "part_non_lettres",
+      "part_majuscules",
+      "etiquette",
+      "texte"
+    ],
+    "reference": "avis Allociné d'entraînement (train.parquet)"
+  },
+  "textes_recus": 1839,
+  "textes_annotes": 1226,
+  "textes_entrainement": 4226,
+  "candidat": {
+    "version": 6,
+    "run_id": "4984e019d183443ba64c7bbb3ca11ad9",
+    "f1": {
+      "allocine": 0.9233576642335767,
+      "nouvelles_donnees": 0.8249566724436742
+    }
+  },
+  "production_avant": {
+    "version": 2,
+    "f1": {
+      "allocine": 0.9348,
+      "nouvelles_donnees": 0.7580893682588598
+    }
+  },
+  "promu": false,
+  "raison": "oublie les avis Allociné (F1 -0.011, baisse tolérée 0.010)",
+  "api_redemarree": false
+}

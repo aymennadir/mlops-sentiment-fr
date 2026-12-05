@@ -1361,7 +1361,7 @@
       "id": 20,
       "type": "timeseries",
       "title": "Part des colonnes en drift au fil du temps",
-      "description": "Ligne pointillée : seuil de drift (50 %). Après un réentraînement promu, la référence devient les nouvelles données : le drift doit retomber.",
+      "description": "Ligne pointillée : seuil de drift (50 %). Après un réentraînement promu, les nouvelles données s'ajoutent à la référence (avis d'entraînement) : le drift doit retomber.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

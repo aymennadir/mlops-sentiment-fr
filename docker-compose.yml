@@ -4,6 +4,7 @@
 #   mlflow     suivi des expériences + registre http://localhost:5000
 #   prometheus collecte les métriques de l'API  http://localhost:9090
 #   grafana    tableaux de bord                 http://localhost:3000
+#   pushgateway résultats des tâches ponctuelles (drift, réentraînement) http://localhost:9091
 #
 # Les ports et les identifiants Grafana se règlent dans .env (voir .env.example).
 name: mlops-sentiment
@@ -18,7 +19,7 @@ services:
       mlflow server
       --backend-store-uri sqlite:////mlflow/mlflow.db
       --artifacts-destination /mlflow/mlartifacts
-      --host 0.0.0.0 --port 5000 --workers 2
+      --host 0.0.0.0 --port 5000 --workers 1
       --allowed-hosts mlflow,mlflow:5000,localhost,localhost:${MLFLOW_PORT:-5000},127.0.0.1,127.0.0.1:${MLFLOW_PORT:-5000}
     environment:
       MLFLOW_DISABLE_AGENT_HINT: "1"
@@ -73,6 +74,15 @@ services:
       - prometheus-data:/prometheus
     depends_on:
       - api
+      - pushgateway
+    restart: unless-stopped
+
+  pushgateway:
+    # Le rapport de drift et le réentraînement (étape 9) sont des tâches ponctuelles :
+    # elles déposent leurs résultats ici, Prometheus vient les lire.
+    image: prom/pushgateway:v1.11.1
+    ports:
+      - "${PUSHGATEWAY_PORT:-9091}:9091"
     restart: unless-stopped
 
   grafana:

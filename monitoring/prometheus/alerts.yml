@@ -35,6 +35,17 @@ groups:
           summary: "Plus de 5 % d'erreurs serveur"
           description: "L'API renvoie des erreurs 5xx sur plus de 5 % des requêtes."
 
+      - alert: DriftDetecte
+        # Déposé par python -m src.monitoring.drift_report (ou retrain_on_drift) au Pushgateway.
+        expr: evidently_drift_detected == 1
+        labels:
+          severity: alerte
+        annotations:
+          summary: "Drift des données détecté par Evidently"
+          description: >
+            Les avis reçus ne ressemblent plus à la référence. Le réentraînement
+            automatique (python -m src.monitoring.retrain_on_drift) va s'en occuper.
+
       - alert: ConfianceEnBaisse
         # Sur des avis Allociné, la confiance moyenne est d'environ 0,95. Une baisse nette
         # signale souvent des données différentes de l'entraînement (drift) : lancer

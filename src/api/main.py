@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from src.api import metrics
 from src.api.model import SentimentModel
 from src.config import load_params, tracking_uri
+from src.monitoring import prediction_log
 
 logger = logging.getLogger("uvicorn.error")
 PARAMS = load_params()
@@ -148,6 +149,17 @@ def predict(payload: PredictRequest, request: Request) -> PredictResponse:
     metrics.LATENCY.observe(seconds)
     metrics.CONFIDENCE.observe(prediction.score)
     metrics.TEXT_LENGTH.observe(len(payload.text))
+    try:  # le journal sert au suivi du drift : s'il échoue, on répond quand même
+        prediction_log.append(
+            prediction_log.log_path(PARAMS),
+            payload.text,
+            prediction.label,
+            prediction.score,
+            model.version,
+        )
+    except OSError:
+        metrics.LOG_ERRORS.inc()
+        logger.exception("Journal des prédictions non écrit")
     return PredictResponse(
         label=prediction.label,
         score=round(prediction.score, 4),

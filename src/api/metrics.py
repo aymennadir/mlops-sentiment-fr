@@ -11,6 +11,9 @@ PREDICTIONS = Counter(
     "sentiment_predictions_total", "Prédictions renvoyées, par étiquette", ["label"]
 )
 ERRORS = Counter("sentiment_prediction_errors_total", "Prédictions en échec")
+LOG_ERRORS = Counter(
+    "sentiment_prediction_log_errors_total", "Prédictions non écrites dans le journal (drift)"
+)
 LATENCY = Histogram(
     "sentiment_prediction_latency_seconds",
     "Temps de calcul d'une prédiction",

@@ -1,5 +1,7 @@
 """Tests de l'API avec un faux modèle (rapides : ni MLflow ni CamemBERT)."""
 
+import json
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -11,6 +13,14 @@ from src.api.model import Prediction, SentimentModel, sklearn_predictor, transfo
 def fake_predict(texts: list[str]) -> list[Prediction]:
     """Positif si le texte contient « bien », sinon négatif."""
     return [Prediction("positif" if "bien" in t else "negatif", 0.9) for t in texts]
+
+
+@pytest.fixture(autouse=True)
+def prediction_log_file(tmp_path, monkeypatch):
+    """Journal des prédictions dans un dossier temporaire (jamais dans logs/ du projet)."""
+    path = tmp_path / "predictions.jsonl"
+    monkeypatch.setenv("PREDICTION_LOG", str(path))
+    return path
 
 
 @pytest.fixture
@@ -54,6 +64,24 @@ def test_predict(client):
     assert body["score"] == 0.9
     assert body["model_version"] == 7
     assert body["latency_ms"] >= 0
+
+
+def test_predict_is_written_to_prediction_log(client, prediction_log_file):
+    client.post("/predict", json={"text": "  Très bien filmé  "})
+    client.post("/predict", json={"text": "Ennuyeux"})
+    lines = [json.loads(line) for line in prediction_log_file.read_text("utf-8").splitlines()]
+    assert [(r["text"], r["label"], r["model_version"]) for r in lines] == [
+        ("Très bien filmé", "positif", 7),
+        ("Ennuyeux", "negatif", 7),
+    ]
+    assert lines[0]["score"] == 0.9 and lines[0]["timestamp"]
+
+
+def test_predict_still_answers_when_log_cannot_be_written(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("PREDICTION_LOG", str(tmp_path))  # un dossier : écriture impossible
+    res = client.post("/predict", json={"text": "bien"})
+    assert res.status_code == 200
+    assert "sentiment_prediction_log_errors_total 1.0" in client.get("/metrics").text
 
 
 def test_predict_without_model_returns_503(client_without_model):

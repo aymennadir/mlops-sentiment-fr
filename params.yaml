@@ -92,9 +92,18 @@ api:                              # API FastAPI (étape 6)
   model_alias: production         # alias du registre servi (variable MODEL_ALIAS prioritaire)
   max_chars: 5000                 # longueur max d'un avis accepté (comme data.max_chars)
 
-monitoring:
+monitoring:                       # surveillance (étape 8)
+  prediction_log: logs/predictions.jsonl   # journal des prédictions de l'API (variable PREDICTION_LOG prioritaire)
+  api_url: http://127.0.0.1:8000  # API visée par le simulateur de trafic (variable API_URL prioritaire)
   reference_size: 1000            # échantillon de référence (données d'entraînement) pour Evidently
-  drift_threshold: 0.5            # part de features en drift au-delà de laquelle on réentraîne
+  current_window: 500             # nombre de prédictions récentes comparées à la référence
+  min_current: 50                 # en dessous, pas assez de données pour un test statistique fiable
+  drift_threshold: 0.5            # part de colonnes en drift au-delà de laquelle on réentraîne
+  low_confidence: 0.7             # une prédiction sous ce score est « peu sûre »
+  normal_size: 300                # avis Allociné (jeu de test) envoyés par le simulateur « normal »
   drift_dataset: cardiffnlp/tweet_sentiment_multilingual   # autre distribution : tweets FR
-  drift_dataset_config: french
+  drift_dataset_file: data/french/train.jsonl              # fichier du dépôt Hugging Face
+  drift_labels: {0: negatif, 2: positif}   # 1 = neutre : sans bonne réponse pour notre modèle
   drift_size: 1000
+  report_html: reports/drift_report.html   # rapport Evidently (lourd : hors de Git)
+  report_json: reports/drift.json          # résumé : part de colonnes en drift, décision

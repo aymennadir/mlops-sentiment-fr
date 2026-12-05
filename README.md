@@ -32,7 +32,7 @@ données versionnées → entraînement traçable → choix du meilleur modèle
 | 6 | API FastAPI (`/predict`, `/health`, `/metrics`) + interface web | ✅ Fait (voir ci-dessous) |
 | 7 | Docker + docker-compose | ✅ Fait (voir ci-dessous) |
 | 8 | Monitoring : Prometheus, Grafana, Evidently | ✅ Fait (voir ci-dessous) |
-| 9 | Simulation de drift + réentraînement automatique | ⏳ |
+| 9 | Simulation de drift + réentraînement automatique | ✅ Fait (voir ci-dessous) |
 | 10 | CI GitHub Actions | ⏳ |
 | 11 | README final | ⏳ |
 
@@ -555,6 +555,102 @@ e-mails…) avant de les stocker.
 - un petit cas réel avec Evidently ;
 - l'API écrit bien le journal, et elle répond quand même si l'écriture échoue.
 
+### Étape 9 : réentraîner automatiquement quand les données changent
+
+L'étape 8 **voit** le drift. L'étape 9 **réagit** : un script vérifie le drift, et s'il y en
+a, il réentraîne un modèle, le teste, puis le met en production **seulement s'il est
+meilleur**.
+
+```
+ logs/predictions.jsonl ──► Evidently : drift ? ── non ──► rien à faire
+                                  │ oui
+                                  ▼
+   1. annotation des textes reçus (simulée : vraies étiquettes du jeu de tweets)
+                                  ▼
+   2. entraînement : avis Allociné d'origine + textes annotés  (run MLflow, tag declencheur=drift)
+                                  ▼
+   3. évaluation sur 2 tests : avis Allociné  +  tweets jamais envoyés à l'API
+                                  ▼
+   4. registre : le candidat passe en staging ──► en production seulement s'il respecte la règle
+                                  ▼
+   5. redémarrage de l'API sur la nouvelle version + nouvelle référence pour Evidently
+```
+
+**Les choix importants :**
+
+| Question | Choix | Pourquoi |
+|---|---|---|
+| Qui donne les bonnes réponses ? | Un annotateur **simulé** : les vraies étiquettes du jeu de tweets (`retrain.annotation_file`) | En entreprise, une équipe annote les textes reçus. Les tweets neutres et les textes inconnus (par exemple les avis du jeu de test) sont écartés : on n'entraîne jamais sur le test |
+| Quels textes ? | Tous ceux reçus **depuis le dernier réentraînement** (5 000 au plus) | Les plus anciens ont déjà servi |
+| Sur quoi réentraîner ? | Avis Allociné d'origine **+** textes annotés | Avec seulement des tweets, le modèle « oublierait » les avis de films |
+| Comment le tester ? | Sur **2 tests** : les 4 000 avis Allociné et des tweets **jamais envoyés à l'API** (`retrain.drift_test_file`) | Il doit progresser sur le nouveau sans régresser sur l'ancien |
+| Quand le promouvoir ? | Meilleur F1 sur les tweets **et** baisse de F1 sur Allociné ≤ 0,01 (`min_gain`, `max_regression`) | Un garde-fou automatique contre un mauvais modèle ou l'oubli |
+| Et le drift ensuite ? | Les textes récents sont enregistrés **avec le modèle** dans MLflow, comme référence supplémentaire | Sinon le drift resterait détecté et relancerait l'entraînement en boucle. Un rollback retire aussi cette référence |
+
+**Ce qui a été ajouté :**
+
+| Fichier | Rôle |
+|---|---|
+| `src/monitoring/retrain_on_drift.py` | La boucle complète : une vérification, ou `--watch` (une vérification toutes les 30 min) |
+| `src/monitoring/pushgateway.py` | Dépose les résultats des tâches ponctuelles (drift, réentraînement) pour Prometheus |
+| `src/monitoring/drift_report.py` | Compare le trafic à **chaque** référence connue du modèle et garde la plus proche |
+| `docker-compose.yml` | 5e service : le **Pushgateway** (port 9091), lu par Prometheus |
+| `monitoring/prometheus/alerts.yml` | 5e alerte : `DriftDetecte` |
+| `monitoring/grafana/dashboards/sentiment-api.json` | Rangée « Drift (Evidently) et réentraînement automatique » : part des colonnes en drift, dernier réentraînement promu ou non, F1 sur les tweets (production contre candidat) |
+| `params.yaml` (section `retrain`) | Tous les réglages : modèle, fichiers, seuils, tolérance, intervalle |
+| `reports/retrain.json` | Résumé du dernier réentraînement : scores, décision et raison |
+
+**Les résultats, avec la vraie plateforme Docker :**
+
+| | Démonstration : baseline (~2 min) | CamemBERT (~1 h 30 sur CPU) |
+|---|---|---|
+| Textes reçus depuis le dernier réentraînement | 1 450 | 1 839 |
+| Textes annotés (tweets positifs ou négatifs) | 723 | 1 226 |
+| Textes d'entraînement (avis + tweets) | 20 723 | 4 226 (3 000 avis + 1 226 tweets) |
+| F1 sur les tweets de test : production v2 → candidat | 0,758 → 0,666 | 0,758 → **0,825** (+6,7 points) |
+| F1 sur les avis Allociné : production v2 → candidat | 0,935 → 0,916 | 0,935 → 0,923 (−1,1 point) |
+| Décision automatique | **refusé** : moins bon sur les tweets | **refusé** : baisse sur Allociné de 0,011, au-dessus de la tolérance de 0,010 |
+
+Ce qu'il faut retenir :
+- **Le garde-fou fonctionne** : il a refusé deux candidats, pour deux raisons différentes.
+  La baseline ne comprend pas mieux les tweets ; CamemBERT les comprend nettement mieux,
+  mais perd un peu sur les avis.
+- Le refus de CamemBERT se joue **de justesse** (0,011 contre 0,010). Le gain sur les tweets
+  étant net, la v6 a été **promue à la main** : c'est une décision humaine, notée dans le
+  registre MLflow (tag `decision` de la version 6). Le retour arrière reste possible :
+  `python -m src.models.register rollback` remet la v2.
+- La baisse sur Allociné vient en partie des réglages : la v2 a été entraînée avec les
+  anciens réglages, qui donnaient déjà 0,935 contre 0,930 (voir l'étape 4).
+
+**Après la promotion de la v6 :**
+
+| Trafic envoyé à l'API (v6) | Résultat |
+|---|---|
+| 500 tweets | **Pas de drift** : 0 colonne sur 7 par rapport à la référence « tweets » de la v6 |
+| 300 avis Allociné | **Pas de drift** : 0 colonne sur 7 par rapport aux avis d'entraînement ; précision 95,7 % |
+
+- La précision affichée par le simulateur sur ces 500 tweets (93,7 %) est **trompeuse** :
+  ils viennent du même fichier que les tweets annotés, donc le modèle les a déjà vus. Le
+  vrai score est celui du test : **F1 0,825**.
+- **Un défaut corrigé grâce à ce test :** au début, la nouvelle référence **remplaçait**
+  les avis d'entraînement. Les avis Allociné, pourtant bien classés par la v6, donnaient
+  alors un drift de 7 colonnes sur 7 : une fausse alerte. Maintenant, Evidently compare le
+  trafic à chaque référence que le modèle connaît et retient la plus proche.
+- **Limite :** une fenêtre qui **mélange** les deux sources (par exemple 500 tweets puis
+  300 avis) ne ressemble à aucune des deux références. Elle est vue comme un drift
+  (5 colonnes sur 7). Dans ce cas, le réentraînement attend : les avis Allociné ne sont pas
+  annotables, il n'y a donc pas assez de nouveaux textes.
+
+**Tests :** 11 tests de plus (62 au total) :
+- l'annotation garde seulement les textes connus, positifs ou négatifs, sans doublon ;
+- la règle de promotion : meilleur, pas meilleur, oubli, pas encore de production ;
+- une petite baisse sur Allociné, sous la tolérance, est acceptée ;
+- le mélange de données garde les avis d'origine et convertit les étiquettes ;
+- le journal ne garde que les prédictions reçues après une date ;
+- la date du dernier réentraînement est lue dans le rapport ;
+- un Pushgateway arrêté ne bloque pas la tâche ;
+- le drift est jugé par rapport à la référence la plus proche.
+
 ---
 
 ## 3. Comment tout s'organise
@@ -574,11 +670,12 @@ e-mails…) avant de les stocker.
 | `mlflow.db`, `mlartifacts/` | Base et fichiers du serveur MLflow local (jamais committés) |
 | `src/api/` | API FastAPI (`main.py`, `model.py`, `metrics.py`) et interface web (`static/`) |
 | `Dockerfile`, `.dockerignore` | L'image Docker de l'API |
-| `docker-compose.yml` | Les 4 services : api, mlflow, prometheus, grafana |
+| `docker-compose.yml` | Les 5 services : api, mlflow, prometheus, pushgateway, grafana |
 | `monitoring/` | Configuration de Prometheus et de Grafana |
-| `src/monitoring/` | Surveillance des données : journal des prédictions, indicateurs de texte, rapport Evidently, simulateur de trafic |
+| `src/monitoring/` | Surveillance des données : journal des prédictions, indicateurs de texte, rapport Evidently, simulateur de trafic, réentraînement après drift |
 | `logs/predictions.jsonl` | Journal des prédictions de l'API (jamais committé) |
 | `reports/drift.json`, `reports/drift_report.html` | Résumé du dernier rapport de drift (versionné) et rapport complet (hors de Git) |
+| `reports/retrain.json` | Résumé du dernier réentraînement automatique : scores et décision (versionné) |
 | `tests/` | Tests automatiques |
 | `data/` | Les données, **gérées par DVC**, jamais par Git |
 | `dvc-storage/` | Le remote DVC local (copie de sauvegarde des données) |
@@ -767,7 +864,7 @@ Remove-Item Env:MODEL_ALIAS; docker compose up -d api    # revenir à params.yam
 
 Après une modification du code de l'API : `docker compose up -d --build api`.
 
-### 4.7 Surveiller la production (étape 8)
+### 4.7 Surveiller et réentraîner (étapes 8 et 9)
 
 La plateforme Docker doit tourner (§ 4.6).
 
@@ -781,7 +878,7 @@ python -m src.monitoring.drift_report --last 200    # ou un autre nombre
 Puis ouvrir :
 - <http://localhost:3000> : le tableau de bord Grafana (rafraîchi toutes les 10 s) ;
 - `reports/drift_report.html` : le rapport Evidently, à ouvrir dans le navigateur ;
-- <http://localhost:9090/alerts> : l'état des 4 règles d'alerte.
+- <http://localhost:9090/alerts> : l'état des 5 règles d'alerte.
 
 **Démonstration pour le jury, en 10 minutes :**
 1. Lancer le trafic `normal`, puis `drift_report` : **pas de drift**.
@@ -792,12 +889,28 @@ Puis ouvrir :
 
 Pour repartir d'un journal vide : supprimer `logs/predictions.jsonl` (l'API le recrée).
 
+**Réentraînement automatique (étape 9)**, après avoir envoyé du trafic `drift` :
+
+```powershell
+python -m src.monitoring.retrain_on_drift --model baseline   # démonstration (~2 min)
+python -m src.monitoring.retrain_on_drift                    # CamemBERT (~1 h 30 sur CPU)
+python -m src.monitoring.retrain_on_drift --watch            # mode automatique, toutes les 30 min
+python -m src.models.register promote 6                      # promotion à la main (décision humaine)
+python -m src.models.register rollback                       # revenir à la version précédente
+docker compose restart api                                   # après une promotion ou un rollback à la main
+```
+
+Le résultat s'affiche à la fin (`PROMU` ou `NON PROMU`, avec la raison) et dans
+`reports/retrain.json`. Dans Grafana, la rangée « Drift (Evidently) et réentraînement
+automatique » montre la décision et les scores ; dans MLflow, le run porte le tag
+`declencheur=drift`.
+
 ### 4.8 Qualité du code
 
 ```powershell
 ruff format src tests      # met le code en forme automatiquement
 ruff check src tests       # vérifie le style et les erreurs courantes
-pytest                     # lance tous les tests (51 tests, ~1 min 30)
+pytest                     # lance tous les tests (62 tests, ~1 min)
 pytest --cov=src           # tests + taux de couverture
 pytest tests/test_models.py -v   # un seul fichier de tests, en détail
 ```
@@ -856,8 +969,9 @@ Dans chaque run MLflow, on trouve :
 ### 4.11 Makefile (optionnel)
 
 Le `Makefile` regroupe ces commandes (`make test`, `make repro`, `make up`, `make down`,
-`make logs`, `make ps`, `make traffic-normal`, `make drift`…). Il faut installer `make`
-(`winget install ezwinports.make`). Sans `make`, utilise les commandes ci-dessus.
+`make logs`, `make ps`, `make traffic-normal`, `make drift`, `make retrain-demo`,
+`make retrain`…). Il faut installer `make` (`winget install ezwinports.make`). Sans `make`,
+utilise les commandes ci-dessus.
 
 ### 4.12 Régénérer les PDF de documentation
 
@@ -909,6 +1023,9 @@ python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.
 | Grafana : tuiles « pas de trafic récent » ou graphiques vides | Normal sans trafic : les moyennes portent sur les 2 dernières minutes. Envoyer du trafic (§ 4.7) |
 | Alerte `APIIndisponible` juste après `docker compose up` | Normal : l'API ne répond pas pendant le chargement de CamemBERT (~30 s à 1 min). L'alerte se résout seule |
 | `RuntimeError: Dataset scripts are no longer supported` | Le jeu de tweets utilise un ancien format de `datasets`. Le simulateur lit directement le fichier JSONL du dépôt (`monitoring.drift_dataset_file`) : ne pas utiliser `load_dataset` dessus |
+| `retrain_on_drift` → « Il en faut au moins 100 : pas de réentraînement » | Pas assez de textes annotables reçus depuis le dernier réentraînement (les avis Allociné ne le sont pas). Envoyer du trafic `drift`, puis relancer |
+| `retrain_on_drift` → `NON PROMU` | Le garde-fou a refusé le candidat (raison affichée). Il reste en staging : `python -m src.models.register promote N` pour le promouvoir quand même, puis `docker compose restart api` |
+| `Redémarrage impossible` à la fin du réentraînement | La commande `docker` n'est pas accessible depuis ce terminal. Lancer `docker compose restart api` à la main |
 | Les runs Optuna encombrent la liste MLflow | Dans l'interface, cliquer sur le **+** à gauche d'un run `optuna-*` pour déplier ses essais, ou filtrer avec `attributes.run_name LIKE 'optuna%'` |
 
 ---

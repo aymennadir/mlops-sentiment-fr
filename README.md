@@ -30,7 +30,7 @@ données versionnées → entraînement traçable → choix du meilleur modèle
 | 4 | Recherche d'hyperparamètres avec Optuna + comparaison d'algorithmes | ✅ Fait (voir ci-dessous) |
 | 5 | Model Registry MLflow (staging → production) | ✅ Fait (voir ci-dessous) |
 | 6 | API FastAPI (`/predict`, `/health`, `/metrics`) + interface web | ✅ Fait (voir ci-dessous) |
-| 7 | Docker + docker-compose | ⏳ |
+| 7 | Docker + docker-compose | ✅ Fait (voir ci-dessous) |
 | 8 | Monitoring : Prometheus, Grafana, Evidently | ⏳ |
 | 9 | Simulation de drift + réentraînement automatique | ⏳ |
 | 10 | CI GitHub Actions | ⏳ |
@@ -380,6 +380,84 @@ tous (environ 8 s), n'est pas inclus.
 - Pour aller plus loin, il faut un modèle qui comprend le **contexte** : c'est le rôle de
   CamemBERT.
 
+### Étape 7 : toute la plateforme dans Docker
+
+Avant, il fallait ouvrir deux terminaux (MLflow, puis l'API), activer `.venv`, et tout
+dépendait de ce qui était installé sur le PC. Maintenant, **une seule commande** lance les
+4 services, de la même façon sur n'importe quelle machine :
+
+```
+docker compose up -d --build
+ ├── mlflow      registre + expériences       http://localhost:5000
+ │      ▲ models:/allocine-sentiment@production
+ ├── api         FastAPI + interface web       http://localhost:8000
+ │      ▲ lit /metrics toutes les 15 s
+ ├── prometheus  stocke les métriques           http://localhost:9090
+ │      ▲ source de données
+ └── grafana     tableaux de bord (étape 8)     http://localhost:3000
+```
+
+Dans Docker, les services se parlent par leur **nom** : l'API appelle `http://mlflow:5000`,
+Prometheus lit `http://api:8000/metrics`.
+
+**Les fichiers :**
+
+| Fichier | Rôle |
+|---|---|
+| `Dockerfile` | L'image de l'API (voir ci-dessous) |
+| `.dockerignore` | **Liste blanche** : seuls `pyproject.toml`, `uv.lock`, `params.yaml` et `src/` entrent dans l'image. Ni données, ni modèles, ni `.env` |
+| `docker-compose.yml` | Les 4 services, leurs ports, leurs volumes et l'ordre de démarrage |
+| `monitoring/prometheus/prometheus.yml` | Ce que Prometheus doit surveiller (l'API) |
+| `monitoring/grafana/provisioning/` | Grafana est relié à Prometheus dès le démarrage, sans clic |
+
+**Comment l'image de l'API est construite :**
+- **Mêmes versions qu'en local** : les dépendances viennent de `uv.lock`
+  (`uv sync --frozen`).
+- **Seulement ce qu'il faut pour servir le modèle.** Dans `pyproject.toml`, les outils
+  d'entraînement (DVC, Optuna, `datasets`, Evidently…) sont passés dans un groupe `train`,
+  qui n'est pas installé dans l'image. En local, `uv sync` installe toujours tout.
+- **PyTorch CPU** : sans les bibliothèques CUDA, l'image évite 2 à 3 Go en plus. Elle fait
+  environ 2,8 Go, dont 0,8 Go pour torch.
+- **En deux étapes** (*multi-stage*) : `uv` sert à installer, puis seule l'application est
+  copiée dans l'image finale.
+- **Utilisateur non-root** (`app`) : si l'API était piratée, l'attaquant n'aurait pas les
+  droits d'administrateur dans le conteneur.
+- **Le modèle n'est pas dans l'image.** L'API le télécharge au démarrage depuis le registre
+  (`@production`). Changer de modèle ne demande donc **pas** de reconstruire l'image : on
+  déplace l'alias, puis on redémarre l'API.
+- **Healthcheck** : Docker interroge `/health` toutes les 30 s. Le conteneur est marqué
+  `healthy` seulement quand le modèle est chargé.
+
+**Le serveur MLflow de Docker reprend le travail déjà fait.** Il utilise directement
+`mlflow.db` et `mlartifacts/` du projet. Les 4 versions du registre, les runs et les modèles
+sont donc là, sans réentraîner. Les commandes du projet (`python -m src.models.register
+status`, `dvc repro`…) fonctionnent sans changement : elles visent `127.0.0.1:5000`, qui est
+maintenant le MLflow de Docker.
+
+**Aucune valeur en dur :**
+- les ports (`API_PORT`, `MLFLOW_PORT`…) et les identifiants Grafana se règlent dans `.env`
+  (modèle : `.env.example`) ;
+- sans `.env`, les valeurs par défaut sont utilisées : ports 8000, 5000, 9090, 3000 et
+  `admin` / `admin` pour Grafana, qui demande de changer ce mot de passe à la première
+  connexion ;
+- `MODEL_ALIAS` n'est transmis à l'API que s'il est défini. Sinon, c'est
+  `api.model_alias` de `params.yaml` qui décide.
+
+**Vérifié :**
+
+| Test | Résultat |
+|---|---|
+| `docker compose up -d --build` | Les 4 conteneurs démarrent ; `mlflow` puis `api` passent `healthy` |
+| Démarrage de l'API | CamemBERT v2 téléchargé depuis le MLflow de Docker et chargé en environ 30 s |
+| `/predict` sur les 3 avis de l'étape 6 | Mêmes réponses qu'hors Docker : positif 0,96 / négatif 0,96 / positif 0,81 |
+| Temps de réponse | Environ 170 à 200 ms par avis. La 1re requête prend environ 1,5 s (« échauffement ») |
+| Texte vide | Erreur 422 |
+| Prometheus | Cible `sentiment-api` à l'état **up** ; il compte bien 2 positifs et 1 négatif |
+| Grafana | Source Prometheus créée automatiquement ; test de connexion **OK** |
+| `MODEL_ALIAS=staging` | L'API sert la version 4 (F1 0,930), sans reconstruire l'image |
+| `docker compose down` puis `up` | L'API revient sur la production (v2), et l'historique Prometheus est conservé |
+| Sécurité | L'API tourne sous l'utilisateur `app` (uid 1000) ; ni `data/` ni `.env` dans l'image |
+
 ---
 
 ## 3. Comment tout s'organise
@@ -398,6 +476,9 @@ tous (environ 8 s), n'est pas inclus.
 | `reports/` | Petits rapports versionnés dans Git : `data_stats.json`, `evaluation.json`, `tuning_*.json`, `comparison.*`, `registry.json` |
 | `mlflow.db`, `mlartifacts/` | Base et fichiers du serveur MLflow local (jamais committés) |
 | `src/api/` | API FastAPI (`main.py`, `model.py`, `metrics.py`) et interface web (`static/`) |
+| `Dockerfile`, `.dockerignore` | L'image Docker de l'API |
+| `docker-compose.yml` | Les 4 services : api, mlflow, prometheus, grafana |
+| `monitoring/` | Configuration de Prometheus et de Grafana |
 | `src/monitoring/` | Détection de drift (étapes 8 et 9) |
 | `tests/` | Tests automatiques |
 | `data/` | Les données, **gérées par DVC**, jamais par Git |
@@ -433,8 +514,16 @@ L'invite affiche alors `(mlops-sentiment-fr)`. À partir de là, `python`, `pyte
 ### 4.2 Installer ou mettre à jour les dépendances
 
 ```powershell
-python -m uv sync          # crée/met à jour .venv à partir de uv.lock
+python -m uv sync          # crée/met à jour .venv à partir de uv.lock (tout, y compris l'entraînement)
 ```
+
+Les dépendances sont rangées en trois groupes dans `pyproject.toml` :
+
+| Groupe | Contenu | Où |
+|---|---|---|
+| (base) | Ce qu'il faut pour **servir** le modèle : torch, transformers, MLflow, FastAPI… | Partout, y compris dans l'image Docker |
+| `train` | DVC, Optuna, `datasets`, `accelerate`, matplotlib, Evidently | En local (installé par défaut) |
+| `dev` | pytest, ruff, httpx | En local (installé par défaut) |
 
 > Si `uv` est dans ton PATH (`winget install astral-sh.uv`), tu peux taper directement
 > `uv sync`.
@@ -463,11 +552,11 @@ valeur : DVC restaure le résultat depuis son cache, instantanément.
 
 > ⚠️ Depuis l'étape 3, changer les données relance aussi les entraînements. CamemBERT seul
 > prend environ 35 minutes, et le pipeline complet environ 50 minutes. Le serveur MLflow
-> (§ 4.8) doit être lancé **avant** `dvc repro`.
+> (§ 4.9) doit être lancé **avant** `dvc repro`.
 
 ### 4.4 Entraîner et évaluer les modèles
 
-Avec le serveur MLflow lancé (§ 4.8), les deux façons de faire :
+Avec le serveur MLflow lancé (§ 4.9), les deux façons de faire :
 
 ```powershell
 dvc repro                               # tout le pipeline, seules les étapes modifiées
@@ -516,7 +605,7 @@ versions, leurs tags et leurs alias.
 
 ### 4.5 Lancer l'API et l'interface web (étape 6)
 
-Le serveur MLflow doit tourner (§ 4.8) : l'API y charge le modèle `@production`.
+Le serveur MLflow doit tourner (§ 4.9) : l'API y charge le modèle `@production`.
 
 ```powershell
 uvicorn src.api.main:app --port 8000     # environ 20 s pour charger CamemBERT
@@ -540,7 +629,46 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/predict `
 Pour servir un autre alias sans toucher au code, par exemple le candidat :
 `$env:MODEL_ALIAS = "staging"`, puis relancer uvicorn.
 
-### 4.6 Qualité du code
+### 4.6 Docker : toute la plateforme (étape 7)
+
+Il faut **Docker Desktop**, lancé (la baleine en bas à droite doit indiquer « Engine
+running »). La première fois, copier `.env.example` en `.env` est optionnel : sans `.env`,
+les valeurs par défaut sont utilisées.
+
+> ⚠️ Arrêter d'abord le serveur MLflow et l'uvicorn lancés à la main (§ 4.5 et § 4.9) :
+> Docker utilise les mêmes ports (5000 et 8000) et la même base `mlflow.db`.
+
+```powershell
+docker compose up -d --build     # construit l'image de l'API (~7 min la 1re fois) et lance tout
+docker compose ps                # état des services : attendre « healthy » pour api (~30 s)
+docker compose logs -f api       # journaux de l'API en direct (Ctrl + C pour quitter)
+docker compose down              # arrête tout (les données Prometheus et Grafana sont gardées)
+```
+
+| Adresse | Service |
+|---|---|
+| <http://localhost:8000> | L'interface web (et `/docs`, `/health`, `/metrics`) |
+| <http://localhost:5000> | MLflow : runs et registre |
+| <http://localhost:9090> | Prometheus. Menu **Status**, puis **Target health** : `sentiment-api` doit être **up** |
+| <http://localhost:3000> | Grafana (`admin` / `admin` par défaut, ou les valeurs de `.env`) |
+
+Changer le modèle servi :
+
+```powershell
+python -m src.models.register promote 4   # déplacer l'alias (MLflow de Docker, port 5000)
+docker compose restart api                # l'API recharge le modèle @production
+```
+
+Servir un autre alias sans toucher au registre :
+
+```powershell
+$env:MODEL_ALIAS = "staging"; docker compose up -d api   # ou MODEL_ALIAS=staging dans .env
+Remove-Item Env:MODEL_ALIAS; docker compose up -d api    # revenir à params.yaml
+```
+
+Après une modification du code de l'API : `docker compose up -d --build api`.
+
+### 4.7 Qualité du code
 
 ```powershell
 ruff format src tests      # met le code en forme automatiquement
@@ -552,7 +680,7 @@ pytest tests/test_models.py -v   # un seul fichier de tests, en détail
 
 Toujours lancer `ruff format` **puis** `ruff check` **puis** `pytest` avant un commit.
 
-### 4.7 Git : committer proprement
+### 4.8 Git : committer proprement
 
 ```powershell
 git status                          # voir ce qui a changé
@@ -574,7 +702,7 @@ Préfixes de message utilisés :
 
 > ⚠️ **Ne jamais faire `git add .`** : on risque de committer des données ou des secrets.
 
-### 4.8 MLflow (à partir de l'étape 3)
+### 4.9 MLflow (à partir de l'étape 3)
 
 Dans un **second terminal** (environnement activé), lance le serveur et laisse-le tourner :
 
@@ -586,7 +714,8 @@ mlflow server --backend-store-uri sqlite:///mlflow.db --host 127.0.0.1 --port 50
   métriques, les matrices de confusion et les modèles.
 - L'adresse du serveur est déjà dans `params.yaml` (`mlflow.tracking_uri`).
 - La variable `MLFLOW_TRACKING_URI` est donc **optionnelle**. Elle sert seulement à viser un
-  autre serveur, par exemple celui de Docker à l'étape 7 :
+  autre serveur. Le MLflow de Docker (§ 4.6) écoute sur le même port, il n'y a donc rien à
+  changer pour lui :
 
 ```powershell
 $env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
@@ -600,12 +729,13 @@ Dans chaque run MLflow, on trouve :
 | Metrics | `accuracy`, `f1` (validation), `test_accuracy`, `test_f1`, `train_seconds` (et `train_loss` pour CamemBERT) |
 | Artifacts | `confusion_matrix.png` (validation), `confusion_matrix_test.png` et le modèle (`model/`) |
 
-### 4.9 Makefile (optionnel)
+### 4.10 Makefile (optionnel)
 
-Le `Makefile` regroupe ces commandes (`make test`, `make repro`…). Il faut installer `make`
+Le `Makefile` regroupe ces commandes (`make test`, `make repro`, `make up`, `make down`,
+`make logs`, `make ps`…). Il faut installer `make`
 (`winget install ezwinports.make`). Sans `make`, utilise les commandes ci-dessus.
 
-### 4.10 Régénérer les PDF de documentation
+### 4.11 Régénérer les PDF de documentation
 
 ```powershell
 python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.py
@@ -636,7 +766,7 @@ python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.
 | Activation du `.venv` refusée | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Lenteurs ou fichiers verrouillés | Le projet est dans OneDrive, qui synchronise `.venv` et les données. Le déplacer hors de OneDrive si besoin |
 | `dvc repro` → `ModuleNotFoundError: No module named 'mlflow'` | L'environnement n'est pas activé : DVC a pris le Python du système. Lancer `.venv\Scripts\Activate.ps1`, puis relancer |
-| Entraînement bloqué, ou `Connection refused` sur le port 5000 | Le serveur MLflow n'est pas lancé (§ 4.8) |
+| Entraînement bloqué, ou `Connection refused` sur le port 5000 | Le serveur MLflow n'est pas lancé (§ 4.9) |
 | `AttributeError: '_thread.RLock' object has no attribute '_recursion_count'` à la fin d'un script | Sans gravité : bug connu de Python 3.12.0, et le résultat est bon. Pour le faire disparaître : `winget upgrade Python.Python.3.12`, puis `python -m uv sync` |
 | `LOAD REPORT … UNEXPECTED lm_head … MISSING classifier` au chargement de CamemBERT | Normal : on remplace la tête « devine le mot » par une tête « positif/négatif », qui est entraînée ensuite |
 | `Running stage … is locked` ou `Unable to acquire lock` | Un autre `dvc repro` tourne déjà. Attendre qu'il finisse : ne jamais en lancer deux à la fois |
@@ -646,6 +776,11 @@ python -m uv run --no-project --with reportlab python docsEtape/_sources/etape2.
 | `/health` répond 503, badge « Modèle indisponible » | Le champ `error` de `/health` donne la raison. Le plus souvent, le serveur MLflow n'était pas lancé au démarrage de l'API : le lancer, puis relancer uvicorn |
 | `{"detail": "There was an error parsing the body"}` avec curl | Le terminal n'a pas envoyé le texte en UTF-8 (accents, apostrophe `’`). Utiliser la commande PowerShell du § 4.5, Swagger (`/docs`) ou l'interface web |
 | `[Errno 10048] ... address already in use` au lancement d'uvicorn | Une API tourne déjà sur le port 8000. La fermer, ou lancer sur un autre port : `--port 8001` |
+| `docker compose` → `failed to connect to the docker API ... dockerDesktopLinuxEngine` | Docker Desktop n'est pas lancé. L'ouvrir depuis le menu Démarrer et attendre « Engine running » |
+| `docker compose up` → `Bind for 0.0.0.0:5000 failed: port is already allocated` (ou 8000) | Un MLflow ou un uvicorn lancé à la main tourne encore. Le fermer, ou changer `MLFLOW_PORT` / `API_PORT` dans `.env` |
+| `docker compose up` → `bind source path does not exist: .../mlflow.db` | Pas encore de base MLflow (projet tout juste cloné). Lancer d'abord le pipeline avec le MLflow local (§ 4.9 puis `dvc repro`) |
+| Conteneur `api` en `unhealthy` | `docker compose logs api` donne la raison (souvent : alias absent du registre). Corriger, puis `docker compose restart api` |
+| Grafana : « Invalid username or password » | Le mot de passe a été changé à la 1re connexion, ou `.env` a été modifié après. Il est gardé dans le volume : `docker compose down -v` remet tout à zéro (efface aussi l'historique Prometheus) |
 | Les runs Optuna encombrent la liste MLflow | Dans l'interface, cliquer sur le **+** à gauche d'un run `optuna-*` pour déplier ses essais, ou filtrer avec `attributes.run_name LIKE 'optuna%'` |
 
 ---

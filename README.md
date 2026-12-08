@@ -651,6 +651,18 @@ Ce qu'il faut retenir :
 - un Pushgateway arrêté ne bloque pas la tâche ;
 - le drift est jugé par rapport à la référence la plus proche.
 
+### Bonus : une application mobile (React Native)
+
+Le dossier [`mobile/`](mobile/) contient une application Android / iOS (React Native avec
+Expo, en TypeScript) qui utilise la même API que l'interface web :
+- **Analyser** : saisir un avis et voir le verdict (sentiment, confiance, version du modèle) ;
+- **Historique** : les 50 dernières analyses, gardées sur le téléphone ;
+- **Réglages** : l'adresse de l'API et un test de connexion (`/health`).
+
+L'API n'a pas changé : une application native n'est pas soumise au CORS des navigateurs.
+L'adresse de l'API se règle dans `mobile/.env` (jamais committé) ou dans l'application.
+Installation et lancement avec Expo Go : voir [`mobile/README.md`](mobile/README.md).
+
 ---
 
 ## 3. Comment tout s'organise
@@ -679,6 +691,7 @@ Ce qu'il faut retenir :
 | `tests/` | Tests automatiques |
 | `data/` | Les données, **gérées par DVC**, jamais par Git |
 | `dvc-storage/` | Le remote DVC local (copie de sauvegarde des données) |
+| `mobile/` | L'application mobile React Native (Expo) qui appelle l'API |
 | `docsEtape/` | Les comptes rendus PDF de chaque étape |
 | `.env.example` | Modèle de variables d'environnement (copier en `.env`, jamais committé) |
 

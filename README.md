@@ -1,5 +1,7 @@
 # Plateforme MLOps : classification de sentiment d'avis français
 
+[![CI](https://github.com/aymennadir/mlops-sentiment-fr/actions/workflows/ci.yml/badge.svg)](https://github.com/aymennadir/mlops-sentiment-fr/actions/workflows/ci.yml)
+
 Classer des avis de films français (Allociné) en **positif** ou **négatif** avec un modèle
 Transformer (CamemBERT), puis le déployer en API, le surveiller en production et le
 **réentraîner automatiquement** quand les données changent (*data drift*).
@@ -7,9 +9,29 @@ Transformer (CamemBERT), puis le déployer en API, le surveiller en production e
 L'objectif principal n'est pas le modèle lui-même : c'est de gérer **tout son cycle de vie**
 comme en entreprise.
 
-```
-données versionnées → entraînement traçable → choix du meilleur modèle
-      → mise en production → surveillance → réentraînement automatique
+```mermaid
+flowchart LR
+    subgraph Entrainement["Entraînement (DVC + MLflow)"]
+        D[Avis Allociné<br/>Hugging Face] --> P[prepare<br/>nettoyage, découpage]
+        P --> T[train<br/>baseline, CamemBERT]
+        P -.-> O[tune<br/>Optuna]
+        O -.-> T
+        T --> E[evaluate<br/>jeu de test]
+        E --> R[(Registre MLflow<br/>staging / production)]
+    end
+    subgraph Production["Production (Docker Compose)"]
+        U[Interface web<br/>application mobile] -->|avis| A[API FastAPI]
+        R -->|alias production| A
+        A -->|/metrics| PR[Prometheus]
+        PR --> G[Grafana]
+        A -->|chaque prédiction| J[Journal JSONL]
+    end
+    subgraph Boucle["Surveillance et réentraînement"]
+        J --> EV[Evidently<br/>détection de drift]
+        EV -->|drift| RE[Réentraînement<br/>+ 3 tests, garde-fous]
+        RE -->|nouvelle version| R
+    end
+    CI[GitHub Actions<br/>ruff, pytest, Docker] -.->|à chaque push| A
 ```
 
 > 📄 Les étapes 1 et 2 ont un compte rendu détaillé en PDF dans [`docsEtape/`](docsEtape/).
@@ -33,12 +55,12 @@ données versionnées → entraînement traçable → choix du meilleur modèle
 | 7 | Docker + docker-compose | ✅ Fait (voir ci-dessous) |
 | 8 | Monitoring : Prometheus, Grafana, Evidently | ✅ Fait (voir ci-dessous) |
 | 9 | Simulation de drift + réentraînement automatique | ✅ Fait (voir ci-dessous) |
-| 10 | CI GitHub Actions | ⏳ |
-| 11 | README final | ⏳ |
+| 10 | CI GitHub Actions | ✅ Fait (voir ci-dessous) |
+| 11 | README final | ✅ Fait (ce document) |
 
 ---
 
-## 2. Ce qu'on a fait jusqu'ici
+## 2. Ce qu'on a fait
 
 ### Étape 1 : les fondations
 
@@ -650,6 +672,60 @@ Ce qu'il faut retenir :
 - la date du dernier réentraînement est lue dans le rapport ;
 - un Pushgateway arrêté ne bloque pas la tâche ;
 - le drift est jugé par rapport à la référence la plus proche.
+
+### Étape 10 : intégration continue avec GitHub Actions
+
+À chaque `push` et à chaque *pull request* sur `main`, GitHub lance
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) (le badge en haut de ce README
+montre le dernier résultat) :
+
+| Job | Ce qu'il vérifie |
+|---|---|
+| **Ruff et pytest** | `uv sync --frozen` (versions exactes de `uv.lock`), `ruff format --check`, `ruff check`, puis `pytest -m "not slow"` |
+| **Image Docker de l'API** | Construit l'image de l'API avec le `Dockerfile` (sans la publier), avec un cache entre deux runs |
+
+**Les choix :**
+- Les tests **lents** (marqueur `slow` : téléchargement et entraînement d'un Transformer)
+  sont exclus : la CI doit répondre en quelques minutes.
+- La CI n'a besoin **ni des données ni de MLflow** : les tests utilisent de petits jeux
+  créés à la volée et des modèles factices.
+- Un nouveau push annule le run en cours sur la même branche (`concurrency`).
+- On peut aussi la lancer à la main (onglet **Actions → CI → Run workflow**).
+
+### Bonus : tests de comportement (cas difficiles)
+
+En testant l'application, on a vu des erreurs nettes : « Ce film n'est pas mauvais du
+tout. » → **négatif à 92 %**, « Bravo, deux heures de ma vie que je ne récupérerai
+jamais. » → **positif à 98 %**. Le F1 global (0,92) ne montre pas ce genre d'erreur.
+
+| Fichier | Rôle |
+|---|---|
+| `data/cas_difficiles/test.yaml` | 50 phrases piégeuses (négations, ironie, contrastes, expressions, style familier) : **jamais** utilisées à l'entraînement |
+| `data/cas_difficiles/train.yaml` | 143 autres phrases, formulées autrement, ajoutées au réentraînement (chacune compte 3 fois) |
+| `src/models/behavior.py` | Mesure un modèle du registre, catégorie par catégorie, et liste les phrases ratées |
+| `tests/test_behavior.py` | Vérifie les fichiers ; aucune phrase de test ne doit se trouver dans l'entraînement |
+
+**Résultat du modèle en production (v6) : 37 cas réussis sur 50 (74 %).**
+
+| Catégorie | Réussite |
+|---|---|
+| Contrastes (« mais », « malgré ») | 100 % |
+| Style familier | 90 % |
+| Expressions toutes faites | 80 % |
+| Négations | 58 % |
+| Ironie | 38 % |
+
+**Ce que ça change dans le réentraînement (étape 9) :**
+- un 3e test : un candidat n'est **jamais** promu s'il réussit moins de cas difficiles
+  que la production (`retrain.max_regression.comportement: 0.0`) ;
+- les textes annotés des réentraînements précédents sont gardés (relus dans MLflow) :
+  le modèle n'oublie pas les tweets déjà appris ;
+- `--force` réentraîne sans attendre un drift, avec les cas difficiles comme objectif.
+
+```powershell
+python -m src.models.behavior                         # tests de comportement de la production
+python -m src.monitoring.retrain_on_drift --force     # réentraîner avec les cas difficiles (~1 h 30)
+```
 
 ### Bonus : une application mobile (React Native)
 

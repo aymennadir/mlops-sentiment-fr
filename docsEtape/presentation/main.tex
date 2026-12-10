@@ -1,0 +1,758 @@
+% =============================================================================
+%  Présentation : projet MLOps d'analyse de sentiment (avis Allociné)
+%  Compilation : pdfLaTeX (deux passes, automatique sur Overleaf)
+%  Images (à la racine du projet Overleaf) : logo.png, grafana_etape8.png,
+%           evidently_drift.png
+% =============================================================================
+\documentclass[aspectratio=169,11pt,xcolor=table]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shadows,calc,babel}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% ----------------------------------------------------------------- À COMPLÉTER
+\newcommand{\Etudiant}{Nadir Aymen}
+\newcommand{\Binome}{Mohammed Lemine}
+\newcommand{\Module}{[Nom du module]}                        % À COMPLÉTER
+\newcommand{\Filiere}{[Filière], 5\textsuperscript{e} année} % À COMPLÉTER
+\newcommand{\Ecole}{École Marocaine des Sciences de l'Ingénieur}
+\newcommand{\AnneeUniv}{2026--2027}
+
+% ------------------------------------------------------------------- Couleurs
+% (toutes les teintes « couleur!xx » sont déclarées ici : avec babel français,
+%  le caractère ! est actif dans le document et casserait certaines commandes)
+\definecolor{bleu}{HTML}{1B4F9C}
+\definecolor{vert}{HTML}{2E7D32}
+\definecolor{rouge}{HTML}{C62828}
+\definecolor{gris}{HTML}{5F6B7A}
+\definecolor{fond}{HTML}{F4F7FB}
+\definecolor{serieA}{HTML}{257DE0}   % graphiques : 1re série
+\definecolor{serieB}{HTML}{F47230}   % graphiques : 2e série
+\colorlet{ligne}{bleu!5}             % lignes alternées des tableaux
+\colorlet{entete}{bleu!15}           % en-tête des tableaux
+
+% ------------------------------------------------------------- Styles TikZ
+% (dans le préambule : un style avec #1 est interdit à l'intérieur d'une frame)
+\tikzset{
+  fleche/.style={-{Stealth[length=2mm]}, thick, gris},
+  etiq/.style={font=\scriptsize\itshape, text=gris, inner sep=1.5pt},
+  tuile/.style={draw=#1, fill=#1!6, thick, rounded corners=4pt,
+                drop shadow={opacity=0.2}, text width=3.9cm,
+                minimum height=2.15cm, align=left, inner sep=6pt},
+  tuile/.default=bleu,
+  boite/.style={draw=#1, fill=#1!8, thick, rounded corners=4pt,
+                drop shadow={opacity=0.2}, align=center,
+                text width=2.45cm, minimum height=1cm, inner sep=3pt},
+  boite/.default=bleu,
+  etape/.style={draw=#1, fill=#1!8, thick, rounded corners=4pt,
+                drop shadow={opacity=0.2}, align=center,
+                text width=2.4cm, minimum height=1cm, inner sep=3pt},
+  etape/.default=bleu,
+  boucle/.style={draw=#1, fill=#1!7, thick, rounded corners=4pt,
+                 drop shadow={opacity=0.2}, align=left,
+                 text width=3.6cm, minimum height=1.45cm, inner sep=5pt},
+  boucle/.default=bleu,
+  jalon/.style={draw=#1, fill=#1!8, thick, rounded corners=4pt,
+                drop shadow={opacity=0.2}, align=center,
+                text width=2.05cm, minimum height=1.3cm, inner sep=3pt},
+  jalon/.default=vert,
+  chiffre/.style={draw=#1, fill=#1!7, thick, rounded corners=4pt,
+                  drop shadow={opacity=0.2}, text width=2.8cm,
+                  minimum height=1.55cm, align=center},
+  pastille/.style={circle, fill=#1, text=white, font=\footnotesize\bfseries,
+                   minimum size=0.6cm, inner sep=0pt},
+  pastille/.default=bleu,
+}
+
+% ---------------------------------------------------------------------- Thème
+\usefonttheme{serif}
+\setbeamersize{text margin left=0.8cm, text margin right=0.8cm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{structure}{fg=bleu}
+\setbeamercolor{normal text}{fg=black!85}
+\setbeamercolor{alerted text}{fg=rouge}
+
+\setbeamertemplate{itemize item}[triangle]
+\setbeamertemplate{itemize subitem}[circle]
+\setbeamercolor{itemize item}{fg=vert}
+\setbeamercolor{itemize subitem}{fg=bleu}
+\setbeamertemplate{enumerate items}[circle]
+\setbeamertemplate{section in toc}[circle]
+\setbeamercolor{section number projected}{bg=vert,fg=white}
+
+\setbeamertemplate{blocks}[rounded][shadow=true]
+\setbeamercolor{block title}{fg=white,bg=vert}
+\setbeamercolor{block body}{fg=black!85,bg=vert!6}
+\setbeamercolor{block title alerted}{fg=white,bg=rouge}
+\setbeamercolor{block body alerted}{fg=black!85,bg=rouge!6}
+\setbeamercolor{block title example}{fg=white,bg=bleu}
+\setbeamercolor{block body example}{fg=black!85,bg=bleu!6}
+\setbeamerfont{block title}{series=\bfseries}
+\setbeamerfont{block title example}{series=\bfseries}
+
+% Titre de diapositive : bleu, en majuscules, souligné sur toute la largeur
+\setbeamerfont{frametitle}{size=\large}
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.45em}%
+  {\usebeamerfont{frametitle}\color{bleu}\bfseries\MakeUppercase{\insertframetitle}}\par
+  \vspace{-0.25em}%
+  {\color{bleu}\rule{\linewidth}{1.2pt}}%
+}
+
+% Pied de page : étudiant | titre | numéro
+\setbeamercolor{pied bleu}{fg=white,bg=bleu}
+\setbeamercolor{pied vert}{fg=white,bg=vert}
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=.36\paperwidth,ht=2.6ex,dp=1ex,left]{pied bleu}%
+      \hspace*{1em}\scriptsize\Etudiant{} \& \Binome
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.49\paperwidth,ht=2.6ex,dp=1ex,center]{pied vert}%
+      \scriptsize\insertshorttitle
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.15\paperwidth,ht=2.6ex,dp=1ex,right]{pied bleu}%
+      \scriptsize\insertframenumber{} / \inserttotalframenumber\hspace*{1em}
+    \end{beamercolorbox}}%
+}
+
+\setbeamercolor{bandeau}{fg=white,bg=vert}
+\setbeamercolor{carte bleue}{fg=white,bg=bleu}
+\setbeamercolor{carte claire}{fg=bleu,bg=bleu!8}
+
+% Image si le fichier existe, sinon un cadre indiquant le fichier attendu
+\newcommand{\imageoucadre}[2]{%
+  \IfFileExists{#2}%
+    {\includegraphics[#1]{#2}}%
+    {\fcolorbox{gris}{fond}{\parbox[c][3.2cm][c]{0.8\linewidth}{\centering\small\color{gris}%
+      Image à placer ici : \texttt{\detokenize{#2}}}}}%
+}
+
+\title[Projet MLOps --- Analyse de sentiment des avis Allociné]%
+      {Industrialisation d'un modèle d'analyse de sentiment}
+\author{\Etudiant{} \& \Binome}
+\date{\AnneeUniv}
+
+\begin{document}
+
+% babel français rend actifs ; : ! ? : cela casse pgfplots/TikZ dans les frames
+\shorthandoff{;:!?}
+
+% =============================================================== 1. PAGE DE GARDE
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    % Panneau bleu à gauche, liseré vert, cercles décoratifs
+    \begin{scope}
+      \clip (current page.north west) rectangle ($(current page.south west)+(5.4,0)$);
+      \fill[bleu] (current page.north west) rectangle (current page.south east);
+      \fill[white, opacity=0.07] ($(current page.south west)+(0.2,0.3)$) circle (2.3cm);
+      \fill[white, opacity=0.07] ($(current page.north west)+(5.0,-0.2)$) circle (1.9cm);
+    \end{scope}
+    \fill[vert] ($(current page.north west)+(5.4,0)$) rectangle ($(current page.south west)+(5.65,0)$);
+
+    % Logo (ou nom de l'école) sur une carte blanche
+    \node[fill=white, rounded corners=5pt, inner sep=6pt, drop shadow={opacity=0.25},
+          text width=3.8cm, align=center] at ($(current page.north west)+(2.7,-1.6)$)
+      {\IfFileExists{logo.png}%
+        {\includegraphics[height=1cm]{logo.png}}%
+        {{\color{bleu}\bfseries\small \Ecole}}};
+
+    % Étudiants et année, en bas du panneau
+    \node[anchor=south west, text=white, text width=4.5cm, align=left]
+      at ($(current page.south west)+(0.5,1.5)$)
+      {{\scriptsize\scshape\color{white!75!bleu} Préparé par}\\[3pt]
+       {\large\bfseries \Etudiant}\\[1pt]
+       {\large\bfseries \Binome}};
+    \node[anchor=south west, text=white] at ($(current page.south west)+(0.5,0.45)$)
+      {\scriptsize Année universitaire \AnneeUniv};
+
+    % Titre à droite
+    \node[anchor=west, text width=9.2cm, align=left, text=bleu]
+      at ($(current page.west)+(6.3,0.9)$)
+      {{\small\bfseries\scshape\color{vert} Projet MLOps}\\[6pt]
+       {\LARGE\bfseries Industrialisation d'un modèle d'analyse de sentiment}};
+    \fill[vert, rounded corners=1pt] ($(current page.west)+(6.3,-1.15)$) rectangle
+      ++(2.2,0.1);
+    \node[anchor=north west, text width=9.2cm, align=left, text=gris]
+      at ($(current page.west)+(6.3,-1.4)$)
+      {\large Pipeline MLOps de bout en bout\\sur les avis Allociné};
+  \end{tikzpicture}
+\end{frame}
+
+\section{Contexte et objectifs}
+% =============================================================== 2. CONTEXTE ET PROBLÉMATIQUE
+\begin{frame}{Contexte et problématique}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{exampleblock}{Contexte}
+        \small
+        \begin{itemize}
+          \item Des milliers d'avis de films sont publiés chaque jour (Allociné).
+          \item Les classer en \textbf{positif} ou \textbf{négatif} aide à suivre
+                l'accueil d'un film.
+          \item Entraîner un bon modèle dans un notebook ne suffit pas : il faut le
+                \textbf{servir}, le \textbf{surveiller} et le \textbf{maintenir}.
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{alertblock}{Ce qui pose problème}
+        \small
+        \begin{itemize}
+          \item Des expériences difficiles à reproduire.
+          \item Un modèle qui se dégrade \textbf{sans erreur visible} quand les textes
+                changent (tweets, argot).
+          \item Une mise à jour risquée : le nouveau modèle peut être moins bon.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.35cm}
+  \begin{beamercolorbox}[wd=\textwidth,sep=9pt,center,rounded=true,shadow=true]{carte bleue}
+    \small\bfseries Problématique\par
+    \vspace{3pt}
+    \normalsize\mdseries\itshape Comment mettre en production un modèle d'analyse de
+    sentiment et le garder fiable dans le temps, quand les données changent ?
+  \end{beamercolorbox}
+\end{frame}
+
+% =============================================================== 3. OBJECTIFS
+\begin{frame}{Objectifs du projet}
+  \centering
+  \begin{tikzpicture}[font=\footnotesize]
+    \node[tuile=bleu]  (o1) at (0,0)     {\textbf{1. Reproduire}\\[2pt]
+      {\scriptsize Données et pipeline versionnés (Git, DVC), réglages dans
+      \texttt{params.yaml}.}};
+    \node[tuile=bleu]  (o2) at (4.7,0)   {\textbf{2. Tracer}\\[2pt]
+      {\scriptsize Chaque entraînement suivi dans MLflow, modèles rangés dans un
+      registre.}};
+    \node[tuile=bleu]  (o3) at (9.4,0)   {\textbf{3. Comparer}\\[2pt]
+      {\scriptsize Baseline TF-IDF, 7 algorithmes, CamemBERT ; réglages par Optuna.}};
+    \node[tuile=vert]  (o4) at (0,-2.55)  {\textbf{4. Servir}\\[2pt]
+      {\scriptsize API FastAPI dans Docker, interface web et application mobile.}};
+    \node[tuile=vert]  (o5) at (4.7,-2.55) {\textbf{5. Surveiller}\\[2pt]
+      {\scriptsize Prometheus, Grafana, alertes et détection de dérive (Evidently).}};
+    \node[tuile=vert]  (o6) at (9.4,-2.55) {\textbf{6. Améliorer}\\[2pt]
+      {\scriptsize Réentraînement automatique avec garde-fous, tests et CI GitHub
+      Actions.}};
+
+    \foreach \objectif/\teinte in {o1/bleu, o2/bleu, o3/bleu, o4/vert, o5/vert, o6/vert}
+      \node[pastille=\teinte] at (\objectif.north east) {\checkmark};
+  \end{tikzpicture}
+
+  \vspace{0.25cm}
+  {\scriptsize\color{gris} Projet mené en 11 étapes, toutes réalisées, plus une application
+  mobile en bonus.}
+\end{frame}
+
+\section{Architecture, données et modèles}
+% =============================================================== 4. ARCHITECTURE
+\begin{frame}{Architecture de la plateforme}
+  \centering
+  \begin{tikzpicture}[font=\footnotesize, scale=0.9, transform shape]
+    \node[boite=gris] (user) at (0,2.4)     {\textbf{Utilisateur}\\{\scriptsize web et mobile}};
+    \node[boite]      (api)  at (3.85,2.4)  {\textbf{API FastAPI}\\{\scriptsize conteneur Docker}};
+    \node[boite=vert] (prom) at (7.7,2.4)   {\textbf{Prometheus}\\{\scriptsize métriques, alertes}};
+    \node[boite=vert] (graf) at (11.55,2.4) {\textbf{Grafana}\\{\scriptsize tableau de bord}};
+    \node[boite]      (mlf)  at (0,0.6)     {\textbf{MLflow}\\{\scriptsize suivi et registre}};
+    \node[boite=gris] (log)  at (3.85,0.6)  {\textbf{Journal}\\{\scriptsize prédictions (JSONL)}};
+    \node[boite=vert] (evi)  at (7.7,0.6)   {\textbf{Evidently}\\{\scriptsize rapport de drift}};
+    \node[boite=vert] (push) at (11.55,0.6) {\textbf{Pushgateway}\\{\scriptsize métriques des tâches}};
+    \node[boite]      (re)   at (7.7,-1.2)  {\textbf{Réentraînement}\\{\scriptsize déclenché par le drift}};
+
+    \draw[fleche] (user) -- node[etiq, above] {avis} (api);
+    \draw[fleche] (api)  -- node[etiq, above, inner sep=0.5pt] {/metrics} (prom);
+    \draw[fleche] (prom) -- node[etiq, above] {requêtes} (graf);
+    \draw[fleche] (mlf.north east) -- node[etiq, above, sloped] {modèle} (api.south west);
+    \draw[fleche] (api)  -- node[etiq, right] {chaque prédiction} (log);
+    \draw[fleche] (log)  -- node[etiq, above] {fenêtre} (evi);
+    \draw[fleche] (evi)  -- node[etiq, above] {scores} (push);
+    \draw[fleche] (push) -- (prom);
+    \draw[fleche] (evi)  -- node[etiq, right] {drift détecté} (re);
+    \draw[fleche] (re.west) -| node[etiq, above, pos=0.25] {nouvelle version} (mlf.south);
+  \end{tikzpicture}
+
+  \vspace{0.1cm}
+  {\scriptsize\color{gris} Python 3.12, uv, DVC, scikit-learn, CamemBERT (Transformers, PyTorch),
+   Optuna, MLflow, FastAPI, Docker Compose, Prometheus, Grafana, Evidently, pytest, ruff,
+   GitHub Actions, React Native.}
+\end{frame}
+
+% =============================================================== 5. DONNÉES ET PIPELINE DVC
+\begin{frame}{Données et pipeline DVC}
+  \centering
+  \begin{tikzpicture}[font=\footnotesize, scale=0.8, transform shape]
+    \node[etape]      (dl)   at (0,0)     {\textbf{download}\\{\scriptsize avis Hugging Face}};
+    \node[etape]      (pre)  at (3.0,0)   {\textbf{prepare}\\{\scriptsize nettoyage, découpage}};
+    \node[etape=vert] (tune) at (6.0,1.75) {\textbf{tune\_*}\\{\scriptsize Optuna}};
+    \node[etape]      (tr)   at (6.0,0)   {\textbf{train\_*}\\{\scriptsize baseline, CamemBERT}};
+    \node[etape=vert] (cmp)  at (6.0,-1.75){\textbf{compare\_models}\\{\scriptsize 7 algorithmes}};
+    \node[etape]      (ev)   at (9.0,0)   {\textbf{evaluate}\\{\scriptsize jeu de test}};
+    \node[etape]      (reg)  at (12.0,0)  {\textbf{register}\\{\scriptsize registre MLflow}};
+
+    \draw[fleche] (dl) -- (pre);
+    \draw[fleche] (pre) -- (tr);
+    \draw[fleche] (pre.north east) -- (tune.west);
+    \draw[fleche] (pre.south east) -- (cmp.west);
+    \draw[fleche] (tr) -- (ev);
+    \draw[fleche] (ev) -- (reg);
+    \draw[fleche, dashed] (tune) -- node[etiq, right] {réglages retenus} (tr);
+  \end{tikzpicture}
+
+  \vspace{0.1cm}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}\footnotesize
+        \item Une commande, \texttt{dvc repro} : seul ce qui a changé est relancé.
+        \item Tout est dans \texttt{params.yaml}, aucune valeur en dur.
+        \item Données versionnées par DVC, jamais dans Git.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \footnotesize
+      \rowcolors{2}{ligne}{white}
+      \begin{tabular}{lrr}
+        \toprule
+        \rowcolor{entete}
+        \textbf{Jeu} & \textbf{Avis} & \textbf{Positifs} \\
+        \midrule
+        Entraînement & 20\,000 & 50,4\,\% \\
+        Validation   &  2\,000 & 48,9\,\% \\
+        Test         &  4\,000 & 48,0\,\% \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{0.1cm}
+      {\scriptsize\color{gris} Tirés des $\sim$200\,000 avis Allociné pour entraîner sur CPU
+      (graine fixe 42).}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================== 6. MODÈLES ET COMPARAISON
+\begin{frame}{Modèles, comparaison et optimisation}
+  \begin{columns}[c]
+    \begin{column}{0.42\textwidth}
+      \begin{block}{Baseline TF-IDF}
+        \footnotesize
+        \begin{itemize}
+          \item Unigrammes et bigrammes, 24\,778 termes.
+          \item Régression logistique, $C = 2{,}79$.
+          \item Réglages trouvés par \textbf{Optuna} (30 essais) : F1 = 0,931 en
+                validation.
+        \end{itemize}
+      \end{block}
+      \begin{exampleblock}{CamemBERT fine-tuné}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{camembert-base}, 1 époque sur 3\,000 avis.
+          \item 128 tokens, taux d'apprentissage $4 \cdot 10^{-5}$, lots de 8.
+          \item Optuna (4 essais sur 500 avis) : pas de gain sur le test.
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[
+            xbar,
+            width=4.6cm, height=5.4cm,
+            xmin=0, xmax=1.2,
+            bar width=8pt,
+            ytick={1,...,7},
+            yticklabels={KMeans (non supervisé), Arbre de décision, KNN, Forêt aléatoire,
+                         Naive Bayes, SVM linéaire, Régression logistique},
+            y tick label style={font=\scriptsize},
+            xtick={0,0.5,1},
+            x tick label style={font=\scriptsize, /pgf/number format/use comma},
+            xlabel={F1 en validation},
+            xlabel style={font=\footnotesize},
+            axis x line*=bottom, axis y line*=left,
+            xmajorgrids, grid style={gray!25},
+            enlarge y limits=0.1,
+            point meta=x,
+            nodes near coords={\pgfmathprintnumber[fixed,fixed zerofill,precision=3,use comma]{\pgfplotspointmeta}},
+            nodes near coords align={horizontal},
+            every node near coord/.append style={font=\scriptsize, text=black!80},
+          ]
+          \addplot[fill=serieA, draw=none] coordinates {
+            (0.484,1) (0.737,2) (0.839,3) (0.883,4) (0.912,5) (0.927,6) (0.931,7)};
+        \end{axis}
+      \end{tikzpicture}
+
+      {\scriptsize\color{gris} Même TF-IDF pour les 7 algorithmes. KMeans ignore les
+      étiquettes : proche du hasard.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Mise en production}
+% =============================================================== 7. REGISTRE MLFLOW
+\begin{frame}{Registre des modèles MLflow}
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Règle de promotion}
+        \small
+        \begin{itemize}
+          \item Le meilleur modèle reçoit l'alias \textbf{staging}.
+          \item Il passe en \textbf{production} seulement s'il bat le modèle actuel.
+          \item L'API sert toujours l'alias \texttt{production}.
+          \item Retour arrière : \texttt{make rollback}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \centering
+      \footnotesize
+      \rowcolors{2}{ligne}{white}
+      \begin{tabular}{clcl}
+        \toprule
+        \rowcolor{entete}
+        \textbf{Version} & \textbf{Modèle} & \textbf{F1 Allociné} & \textbf{Alias} \\
+        \midrule
+        v1 & Baseline  & 0,907 & --- \\
+        v2 & CamemBERT & 0,935 & {\scriptsize retour arrière} \\
+        v3 & Baseline  & 0,916 & --- \\
+        v4 & CamemBERT & 0,930 & --- \\
+        v5 & Baseline  & 0,916 & {\scriptsize refusée} \\
+        v6 & CamemBERT & 0,923 & \textbf{production} \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{0.3cm}
+      {\small\color{gris} La v6, réentraînée après la dérive, remplace la v2 ;
+      la v2 reste disponible pour un retour arrière.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================== 8. API ET DOCKER
+\begin{frame}{API et Docker}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \centering
+      \footnotesize
+      \rowcolors{2}{ligne}{white}
+      \begin{tabular}{l p{3.5cm}}
+        \toprule
+        \rowcolor{entete}
+        \textbf{Route} & \textbf{Rôle} \\
+        \midrule
+        \texttt{GET /}         & interface web \\
+        \texttt{GET /health}   & état de l'API \\
+        \texttt{POST /predict} & sentiment et confiance \\
+        \texttt{GET /metrics}  & métriques Prometheus \\
+        \texttt{/docs}         & documentation \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{0.2cm}
+      \begin{block}{Image de l'API}
+        \scriptsize
+        \begin{itemize}
+          \item Deux étapes, utilisateur non-root, contrôle de santé.
+          \item Chaque prédiction est écrite dans un journal.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \footnotesize
+      \rowcolors{2}{ligne}{white}
+      \begin{tabular}{>{\bfseries}l l r}
+        \toprule
+        \rowcolor{entete}
+        Service & \textbf{Image} & \textbf{Port} \\
+        \midrule
+        mlflow      & MLflow 3.18     & 5000 \\
+        api         & image du projet & 8000 \\
+        prometheus  & Prometheus 3.5  & 9090 \\
+        pushgateway & Pushgateway 1.11 & 9091 \\
+        grafana     & Grafana 12.1    & 3000 \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{0.2cm}
+      \begin{exampleblock}{Exploitation}
+        \scriptsize Toute la plateforme se lance avec \texttt{make up}.
+        Une application mobile (React Native) utilise la même API.
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Surveillance et dérive}
+% =============================================================== 9. SUPERVISION
+\begin{frame}{Supervision : Prometheus et Grafana}
+  \begin{columns}[c]
+    \begin{column}{0.36\textwidth}
+      \begin{block}{5 règles d'alerte}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{APIIndisponible}
+          \item \textbf{ReponsesLentes}
+          \item \textbf{TauxErreursEleve}
+          \item \textbf{ConfianceEnBaisse} : confiance moyenne sous 0,85 sur 5~min
+          \item \textbf{DriftDetecte}
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.62\textwidth}
+      \centering
+      \imageoucadre{width=\linewidth,height=0.72\textheight,keepaspectratio}{grafana_etape8.png}\\[2pt]
+      {\scriptsize\color{gris} Tableau de bord Grafana.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================== 10. EVIDENTLY
+\begin{frame}{Détection de la dérive avec Evidently}
+  \begin{columns}[c]
+    \begin{column}{0.4\textwidth}
+      \begin{block}{7 colonnes comparées}
+        \footnotesize
+        \begin{itemize}
+          \item 5 indicateurs de texte : caractères, mots, longueur moyenne des mots,
+                part de non-lettres, part de majuscules.
+          \item Le sentiment prédit.
+          \item Le texte brut.
+        \end{itemize}
+      \end{block}
+      \begin{exampleblock}{Décision}
+        \footnotesize Dérive si au moins \textbf{50\,\%} des colonnes changent, sans besoin
+        des vraies étiquettes.
+      \end{exampleblock}
+    \end{column}
+    \begin{column}{0.58\textwidth}
+      \centering
+      \imageoucadre{width=\linewidth,height=0.72\textheight,keepaspectratio}{evidently_drift.png}\\[2pt]
+      {\scriptsize\color{gris} Rapport Evidently.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================== 11. EXPÉRIENCE
+\begin{frame}{Expérience : trafic normal et trafic qui dérive}
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \rowcolors{2}{ligne}{white}
+  \begin{tabular}{>{\bfseries}l c c}
+    \toprule
+    \rowcolor{entete}
+    & \textbf{Normal (300 avis Allociné)} & \textbf{Dérive (1\,000 tweets)} \\
+    \midrule
+    Précision                         & 94,7\,\% & 75,1\,\% {\scriptsize (675 tweets étiquetés)} \\
+    Confiance moyenne                 & 0,943    & 0,715 \\
+    Prédictions peu sûres ($< 0{,}7$) & 2\,\%    & 49\,\% \\
+    Alerte \og ConfianceEnBaisse\fg{} & inactive & \textcolor{rouge}{\textbf{déclenchée}} \\
+    Evidently                         & 0 colonne sur 7 & \textcolor{rouge}{\textbf{7 colonnes sur 7}} \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.4cm}
+  \begin{alertblock}{Ce qu'il faut retenir}
+    \small Le modèle perd 20 points alors que l'API reste rapide et sans erreur.
+    En production, ce sont la \textbf{confiance} et la \textbf{dérive} qui donnent l'alerte.
+  \end{alertblock}
+\end{frame}
+
+\section{Réentraînement automatique}
+% =============================================================== 12. BOUCLE DE RÉENTRAÎNEMENT
+\begin{frame}{Boucle de réentraînement}
+  \centering
+  \begin{tikzpicture}[font=\footnotesize]
+    \node[boucle=rouge] (s1) at (0,0)     {\textbf{1. Drift détecté}\\
+      Evidently : $\geq 50\,\%$ des colonnes en dérive.};
+    \node[boucle]       (s2) at (4.6,0)   {\textbf{2. Annotation}\\
+      Textes reçus (annotateur simulé).};
+    \node[boucle]       (s3) at (9.2,0)   {\textbf{3. Réentraînement}\\
+      Avis Allociné + textes annotés + cas difficiles.};
+    \node[boucle]       (s4) at (9.2,-2.6){\textbf{4. Triple évaluation}\\
+      Allociné, tweets jamais vus, 50 phrases piégeuses.};
+    \node[boucle=vert]  (s5) at (4.6,-2.6){\textbf{5. Décision}\\
+      Meilleur sur le nouveau, sans régresser ailleurs.};
+    \node[boucle=vert]  (s6) at (0,-2.6)  {\textbf{6. Mise en ligne}\\
+      Alias production, redémarrage de l'API.};
+
+    \draw[fleche] (s1) -- (s2);
+    \draw[fleche] (s2) -- (s3);
+    \draw[fleche] (s3) -- (s4);
+    \draw[fleche] (s4) -- (s5);
+    \draw[fleche] (s5) -- (s6);
+    \draw[fleche, dashed] (s6) -- node[etiq, right] {nouvelle référence} (s1);
+  \end{tikzpicture}
+
+  \vspace{0.2cm}
+  {\small Les nouvelles données deviennent la référence d'Evidently, rangée avec le
+  modèle dans MLflow : pas de boucle infinie. Vérification automatique toutes les
+  30 minutes.}
+\end{frame}
+
+% =============================================================== 13. DÉMONSTRATION DU GARDE-FOU
+\begin{frame}{Démonstration du garde-fou}
+  \begin{columns}[c]
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Deux candidats}
+        \small
+        \begin{itemize}
+          \item \textbf{v5} (baseline) : moins bonne partout, refusée.
+          \item \textbf{v6} (CamemBERT, 1\,226 tweets) : $+0{,}067$ sur les tweets,
+                mais $-0{,}011$ sur Allociné (tolérance 0,010).
+        \end{itemize}
+      \end{block}
+      \begin{alertblock}{Décision}
+        \footnotesize Le garde-fou refuse la v6 pour 0,001. Après analyse, elle est
+        \textbf{promue à la main} : l'humain garde la décision finale.
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[
+            ybar,
+            width=6.4cm, height=5.6cm,
+            ymin=0, ymax=1.15,
+            bar width=10pt,
+            xtick={1,2,3},
+            xticklabels={{v2\\(prod. avant)}, {v5\\(baseline)}, {v6\\(CamemBERT)}},
+            x tick label style={font=\footnotesize, align=center},
+            ytick={0,0.2,0.4,0.6,0.8,1},
+            y tick label style={font=\footnotesize, /pgf/number format/use comma},
+            ylabel={F1}, ylabel style={font=\small},
+            enlarge x limits=0.25,
+            axis x line*=bottom, axis y line*=left,
+            ymajorgrids, grid style={gray!25},
+            nodes near coords={\pgfmathprintnumber[fixed,fixed zerofill,precision=3,use comma]{\pgfplotspointmeta}},
+            every node near coord/.append style={font=\tiny, text=black!80},
+            legend style={at={(0.5,1.02)}, anchor=south, legend columns=2,
+                          draw=none, font=\footnotesize},
+            legend cell align=left,
+          ]
+          \addplot[fill=serieA, draw=none] coordinates {(1,0.9348) (2,0.9155) (3,0.9234)};
+          \addplot[fill=serieB, draw=none] coordinates {(1,0.7581) (2,0.6655) (3,0.8250)};
+          \legend{Avis Allociné, Tweets}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================== 14. TESTS DE COMPORTEMENT
+\begin{frame}{Tests de comportement : les cas difficiles}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \centering
+      \footnotesize
+      \rowcolors{2}{ligne}{white}
+      \begin{tabular}{>{\bfseries}l c}
+        \toprule
+        \rowcolor{entete}
+        Catégorie (v6) & \textbf{Réussite} \\
+        \midrule
+        Contrastes (\og mais\fg{})  & 100\,\% \\
+        Style familier              & 90\,\% \\
+        Expressions                 & 80\,\% \\
+        Négations                   & \textcolor{rouge}{58\,\%} \\
+        Ironie                      & \textcolor{rouge}{38\,\%} \\
+        \midrule
+        Total                       & \textbf{37 / 50} \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{0.2cm}
+      {\scriptsize\color{gris} 50 phrases piégeuses écrites à la main, jamais vues à
+      l'entraînement.}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \begin{alertblock}{Erreurs typiques}
+        \footnotesize
+        \begin{itemize}
+          \item \og Ce film n'est pas mauvais du tout.\fg{} $\rightarrow$ négatif (92\,\%)
+          \item \og Bravo, deux heures de ma vie que je ne récupérerai jamais.\fg{}
+                $\rightarrow$ positif (98\,\%)
+        \end{itemize}
+      \end{alertblock}
+      \begin{block}{Ce qu'on a mis en place}
+        \footnotesize
+        \begin{itemize}
+          \item Un \textbf{garde-fou} : aucun modèle promu s'il réussit moins de cas.
+          \item 143 autres exemples difficiles ajoutés au réentraînement.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Résultats et bilan}
+% =============================================================== 15. RÉSULTATS ET BILAN
+\begin{frame}{Résultats et bilan}
+  \centering
+  \small
+  \rowcolors{2}{ligne}{white}
+  \begin{tabular}{>{\bfseries}l c c}
+    \toprule
+    \rowcolor{entete}
+    Modèle (test : 4\,000 avis) & \textbf{Accuracy} & \textbf{F1} \\
+    \midrule
+    Baseline TF-IDF + régression logistique & 91,8\,\% & 91,6\,\% \\
+    CamemBERT fine-tuné                     & 93,2\,\% & 93,0\,\% \\
+    \bottomrule
+  \end{tabular}
+
+  {\footnotesize\color{gris} En production : CamemBERT v6, F1 = 92,3\,\% sur Allociné et
+  82,5\,\% sur les tweets (75,8\,\% pour la v2). 75 tests automatiques, vérifiés à chaque
+  push par GitHub Actions.}
+
+  \vspace{0.2cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{Difficultés rencontrées}
+        \footnotesize
+        \begin{itemize}
+          \item CamemBERT sur CPU avec peu de mémoire : sous-échantillonnage.
+          \item Sécurité de MLflow 3 dans Docker.
+          \item Jeu de tweets incompatible avec \texttt{datasets} 4.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{exampleblock}{Perspectives}
+        \footnotesize
+        \begin{itemize}
+          \item Entraîner CamemBERT sur les 200\,000 avis avec un GPU.
+          \item Remplacer l'annotateur simulé par une annotation humaine.
+          \item Déploiement progressif (canary) et tests A/B.
+          \item Mieux traiter l'ironie et les négations.
+        \end{itemize}
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =============================================================== 16. MERCI
+\begin{frame}[plain]
+  \vfill
+  \begin{beamercolorbox}[wd=\textwidth,sep=14pt,center,rounded=true,shadow=true]{bandeau}
+    {\LARGE\bfseries Merci pour votre attention\par}
+  \end{beamercolorbox}
+  \vspace{0.6cm}
+  \begin{center}
+    {\Large\color{bleu} Questions ?}\par
+    \vspace{0.4cm}
+    {\small\color{gris} \Etudiant{} \& \Binome{} --- Projet de contrôle du module \og \Module\fg{}}
+  \end{center}
+  \vfill
+\end{frame}
+
+\end{document}

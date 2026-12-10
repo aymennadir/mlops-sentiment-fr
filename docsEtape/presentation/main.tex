@@ -385,9 +385,9 @@
 % =============================================================== 7. REGISTRE MLFLOW
 \begin{frame}{Registre des modèles MLflow}
   \begin{columns}[T]
-    \begin{column}{0.46\textwidth}
+    \begin{column}{0.38\textwidth}
       \begin{block}{Règle de promotion}
-        \small
+        \footnotesize
         \begin{itemize}
           \item Le meilleur modèle reçoit l'alias \textbf{staging}.
           \item Il passe en \textbf{production} seulement s'il bat le modèle actuel.
@@ -396,9 +396,10 @@
         \end{itemize}
       \end{block}
     \end{column}
-    \begin{column}{0.5\textwidth}
+    \begin{column}{0.58\textwidth}
       \centering
       \footnotesize
+      \setlength{\tabcolsep}{4pt}
       \rowcolors{2}{ligne}{white}
       \begin{tabular}{clcl}
         \toprule
@@ -406,7 +407,7 @@
         \textbf{Version} & \textbf{Modèle} & \textbf{F1 Allociné} & \textbf{Alias} \\
         \midrule
         v1 & Baseline  & 0,907 & --- \\
-        v2 & CamemBERT & 0,935 & {\scriptsize retour arrière} \\
+        v2 & CamemBERT & 0,935 & {\scriptsize secours} \\
         v3 & Baseline  & 0,916 & --- \\
         v4 & CamemBERT & 0,930 & --- \\
         v5 & Baseline  & 0,916 & {\scriptsize refusée} \\

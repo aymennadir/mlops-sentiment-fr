@@ -187,18 +187,27 @@
   \end{tikzpicture}
 \end{frame}
 
+% =============================================================== 2. PLAN
+\begin{frame}{Plan de la présentation}
+  \vspace{0.3cm}
+  \begin{columns}[c]
+    \begin{column}{0.75\textwidth}
+      \large
+      \tableofcontents
+    \end{column}
+  \end{columns}
+\end{frame}
+
 \section{Contexte et objectifs}
-% =============================================================== 2. CONTEXTE ET PROBLÉMATIQUE
+% =============================================================== 3. CONTEXTE ET PROBLÉMATIQUE
 \begin{frame}{Contexte et problématique}
   \vspace{0.2cm}
   \begin{exampleblock}{Contexte}
     \small
-    Chaque jour, des milliers d'avis de films sont publiés sur des sites comme
-    Allociné. Les classer automatiquement en \textbf{positif} ou \textbf{négatif}
-    permet de suivre l'accueil d'un film. Mais entraîner un bon modèle dans un
-    notebook ne suffit pas : une fois en ligne, il faut le \textbf{servir}, le
-    \textbf{surveiller} et le \textbf{maintenir}, car les textes reçus changent avec
-    le temps et le modèle peut se dégrader sans aucune erreur visible.
+    Des milliers d'avis de films sont publiés chaque jour sur Allociné. Un modèle
+    peut les classer en \textbf{positif} ou \textbf{négatif}, mais l'entraîner ne
+    suffit pas : en production, les textes changent et le modèle peut se dégrader
+    sans que personne ne le voie.
   \end{exampleblock}
 
   \vspace{0.5cm}
@@ -210,7 +219,7 @@
   \end{beamercolorbox}
 \end{frame}
 
-% =============================================================== 3. OBJECTIFS
+% =============================================================== 4. OBJECTIFS
 \begin{frame}{Objectifs du projet}
   \centering
   \begin{tikzpicture}[font=\footnotesize]
@@ -240,7 +249,7 @@
 \end{frame}
 
 \section{Architecture, données et modèles}
-% =============================================================== 4. ARCHITECTURE
+% =============================================================== 5. ARCHITECTURE
 \begin{frame}{Architecture de la plateforme}
   \centering
   \begin{tikzpicture}[font=\footnotesize, scale=0.9, transform shape]
@@ -272,7 +281,7 @@
    GitHub Actions, React Native.}
 \end{frame}
 
-% =============================================================== 5. DONNÉES ET PIPELINE DVC
+% =============================================================== 6. DONNÉES ET PIPELINE DVC
 \begin{frame}{Données et pipeline DVC}
   \centering
   \begin{tikzpicture}[font=\footnotesize, scale=0.8, transform shape]
@@ -324,7 +333,7 @@
   \end{columns}
 \end{frame}
 
-% =============================================================== 6. MODÈLES ET COMPARAISON
+% =============================================================== 7. MODÈLES ET COMPARAISON
 \begin{frame}{Modèles, comparaison et optimisation}
   \begin{columns}[c]
     \begin{column}{0.42\textwidth}
@@ -382,46 +391,6 @@
 \end{frame}
 
 \section{Mise en production}
-% =============================================================== 7. REGISTRE MLFLOW
-\begin{frame}{Registre des modèles MLflow}
-  \begin{columns}[T]
-    \begin{column}{0.38\textwidth}
-      \begin{block}{Règle de promotion}
-        \footnotesize
-        \begin{itemize}
-          \item Le meilleur modèle reçoit l'alias \textbf{staging}.
-          \item Il passe en \textbf{production} seulement s'il bat le modèle actuel.
-          \item L'API sert toujours l'alias \texttt{production}.
-          \item Retour arrière : \texttt{make rollback}.
-        \end{itemize}
-      \end{block}
-    \end{column}
-    \begin{column}{0.58\textwidth}
-      \centering
-      \footnotesize
-      \setlength{\tabcolsep}{4pt}
-      \rowcolors{2}{ligne}{white}
-      \begin{tabular}{clcl}
-        \toprule
-        \rowcolor{entete}
-        \textbf{Version} & \textbf{Modèle} & \textbf{F1 Allociné} & \textbf{Alias} \\
-        \midrule
-        v1 & Baseline  & 0,907 & --- \\
-        v2 & CamemBERT & 0,935 & {\scriptsize secours} \\
-        v3 & Baseline  & 0,916 & --- \\
-        v4 & CamemBERT & 0,930 & --- \\
-        v5 & Baseline  & 0,916 & {\scriptsize refusée} \\
-        v6 & CamemBERT & 0,923 & \textbf{production} \\
-        \bottomrule
-      \end{tabular}
-
-      \vspace{0.3cm}
-      {\small\color{gris} La v6, réentraînée après la dérive, remplace la v2 ;
-      la v2 reste disponible pour un retour arrière.}
-    \end{column}
-  \end{columns}
-\end{frame}
-
 % =============================================================== 8. API ET DOCKER
 \begin{frame}{API et Docker}
   \begin{columns}[T]

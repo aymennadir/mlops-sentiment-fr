@@ -394,7 +394,7 @@
 % =============================================================== 8. API ET DOCKER
 \begin{frame}{API et Docker}
   \begin{columns}[T]
-    \begin{column}{0.5\textwidth}
+    \begin{column}{0.48\textwidth}
       \centering
       \footnotesize
       \rowcolors{2}{ligne}{white}
@@ -420,9 +420,10 @@
         \end{itemize}
       \end{block}
     \end{column}
-    \begin{column}{0.46\textwidth}
+    \begin{column}{0.48\textwidth}
       \centering
       \footnotesize
+      \setlength{\tabcolsep}{4pt}
       \rowcolors{2}{ligne}{white}
       \begin{tabular}{>{\bfseries}l l r}
         \toprule
@@ -507,7 +508,7 @@
     \rowcolor{entete}
     & \textbf{Normal (300 avis Allociné)} & \textbf{Dérive (1\,000 tweets)} \\
     \midrule
-    Précision                         & 94,7\,\% & 75,1\,\% {\scriptsize (675 tweets étiquetés)} \\
+    Accuracy                          & 94,7\,\% & 75,1\,\%$^{*}$ \\
     Confiance moyenne                 & 0,943    & 0,715 \\
     Prédictions peu sûres ($< 0{,}7$) & 2\,\%    & 49\,\% \\
     Alerte \og ConfianceEnBaisse\fg{} & inactive & \textcolor{rouge}{\textbf{déclenchée}} \\
@@ -515,7 +516,9 @@
     \bottomrule
   \end{tabular}
 
-  \vspace{0.4cm}
+  {\scriptsize\color{gris} $^{*}$ mesurée sur les 675 tweets positifs ou négatifs.}
+
+  \vspace{0.3cm}
   \begin{alertblock}{Ce qu'il faut retenir}
     \small Le modèle perd 20 points alors que l'API reste rapide et sans erreur.
     En production, ce sont la \textbf{confiance} et la \textbf{dérive} qui donnent l'alerte.
@@ -705,7 +708,7 @@
   \begin{center}
     {\Large\color{bleu} Questions ?}\par
     \vspace{0.4cm}
-    {\small\color{gris} \Etudiant{} \& \Binome{} --- Projet de contrôle du module \og \Module\fg{}}
+    {\small\color{gris} \Etudiant{} \& \Binome{} --- Projet MLOps, \AnneeUniv}
   \end{center}
   \vfill
 \end{frame}

@@ -582,9 +582,9 @@ meilleur**.
 |---|---|---|
 | Qui donne les bonnes réponses ? | Un annotateur **simulé** : les vraies étiquettes du jeu de tweets (`retrain.annotation_file`) | En entreprise, une équipe annote les textes reçus. Les tweets neutres et les textes inconnus (par exemple les avis du jeu de test) sont écartés : on n'entraîne jamais sur le test |
 | Quels textes ? | Tous ceux reçus **depuis le dernier réentraînement** (5 000 au plus) | Les plus anciens ont déjà servi |
-| Sur quoi réentraîner ? | Avis Allociné d'origine **+** textes annotés | Avec seulement des tweets, le modèle « oublierait » les avis de films |
-| Comment le tester ? | Sur **2 tests** : les 4 000 avis Allociné et des tweets **jamais envoyés à l'API** (`retrain.drift_test_file`) | Il doit progresser sur le nouveau sans régresser sur l'ancien |
-| Quand le promouvoir ? | Meilleur F1 sur les tweets **et** baisse de F1 sur Allociné ≤ 0,01 (`min_gain`, `max_regression`) | Un garde-fou automatique contre un mauvais modèle ou l'oubli |
+| Sur quoi réentraîner ? | Avis Allociné d'origine **+** textes annotés (ceux-ci **et** ceux des réentraînements précédents) **+** cas difficiles (voir plus bas) | Avec seulement des tweets, le modèle « oublierait » les avis de films ; sans les anciennes annotations, il oublierait les tweets appris la fois d'avant |
+| Comment le tester ? | Sur **3 tests** : les 4 000 avis Allociné, des tweets **jamais envoyés à l'API** (`retrain.drift_test_file`) et les tests de comportement (phrases piégeuses) | Il doit progresser sur le nouveau sans régresser sur l'ancien |
+| Quand le promouvoir ? | Meilleur F1 sur les tweets **et** aucune régression au-delà de la tolérance sur les autres tests : F1 Allociné −0,01 au plus, **aucun** cas difficile de moins (`min_gain`, `max_regression`) | Un garde-fou automatique contre un mauvais modèle ou l'oubli |
 | Et le drift ensuite ? | Les textes récents sont enregistrés **avec le modèle** dans MLflow, comme référence supplémentaire | Sinon le drift resterait détecté et relancerait l'entraînement en boucle. Un rollback retire aussi cette référence |
 
 **Ce qui a été ajouté :**
@@ -689,7 +689,7 @@ Installation et lancement avec Expo Go : voir [`mobile/README.md`](mobile/README
 | `reports/drift.json`, `reports/drift_report.html` | Résumé du dernier rapport de drift (versionné) et rapport complet (hors de Git) |
 | `reports/retrain.json` | Résumé du dernier réentraînement automatique : scores et décision (versionné) |
 | `tests/` | Tests automatiques |
-| `data/` | Les données, **gérées par DVC**, jamais par Git |
+| `data/` | Les données, **gérées par DVC**, jamais par Git ; sauf `data/cas_difficiles/` (quelques phrases écrites à la main, versionnées dans Git) |
 | `dvc-storage/` | Le remote DVC local (copie de sauvegarde des données) |
 | `mobile/` | L'application mobile React Native (Expo) qui appelle l'API |
 | `docsEtape/` | Les comptes rendus PDF de chaque étape |
@@ -908,6 +908,8 @@ Pour repartir d'un journal vide : supprimer `logs/predictions.jsonl` (l'API le r
 python -m src.monitoring.retrain_on_drift --model baseline   # démonstration (~2 min)
 python -m src.monitoring.retrain_on_drift                    # CamemBERT (~1 h 30 sur CPU)
 python -m src.monitoring.retrain_on_drift --watch            # mode automatique, toutes les 30 min
+python -m src.monitoring.retrain_on_drift --force            # sans drift : objectif = cas difficiles
+python -m src.models.behavior                                # tests de comportement de la production
 python -m src.models.register promote 6                      # promotion à la main (décision humaine)
 python -m src.models.register rollback                       # revenir à la version précédente
 docker compose restart api                                   # après une promotion ou un rollback à la main
@@ -923,7 +925,7 @@ automatique » montre la décision et les scores ; dans MLflow, le run porte le 
 ```powershell
 ruff format src tests      # met le code en forme automatiquement
 ruff check src tests       # vérifie le style et les erreurs courantes
-pytest                     # lance tous les tests (62 tests, ~1 min)
+pytest                     # lance tous les tests (75 tests, ~1 min)
 pytest --cov=src           # tests + taux de couverture
 pytest tests/test_models.py -v   # un seul fichier de tests, en détail
 ```

@@ -1,0 +1,168 @@
+# Exemples difficiles ajoutés à l'entraînement (réentraînement de l'étape 9).
+# Mêmes pièges que test.yaml (négations, ironie, contrastes, expressions, style familier),
+# mais formulés AUTREMENT : le test mesure si le modèle a compris, pas s'il a appris par cœur.
+# Les négations vont dans les deux sens, pour que « pas » ne devienne pas un mot « positif ».
+# Format : catégorie -> étiquette -> liste de phrases.
+
+negation:
+  positif:
+    - Ce film n'est pas nul, loin de là.
+    - Pas ennuyeux une seconde.
+    - Je ne m'attendais pas à être aussi ému.
+    - Franchement, ce n'est pas raté du tout.
+    - Il n'y a rien à jeter dans ce film.
+    - Je n'ai pas vu le temps passer.
+    - Pas de temps mort, pas de scène inutile.
+    - Ce n'est pas décevant, bien au contraire.
+    - Je ne suis pas du tout déçu de l'avoir vu.
+    - Aucun défaut majeur, je recommande.
+    - On ne s'ennuie jamais.
+    - Ce n'était pas une perte de temps, au contraire.
+    - Je n'ai trouvé aucun moment ennuyeux.
+    - Pas mal du tout, j'ai passé un bon moment.
+    - Il n'y a pas grand-chose à reprocher à ce film.
+    - Je n'ai jamais autant ri au cinéma.
+    - Pas une minute de trop.
+    - Ce n'est pas un navet, c'est même plutôt réussi.
+    - Je ne m'en lasse pas, je l'ai vu trois fois.
+    - Les acteurs ne sont pas mauvais, ils sont même excellents.
+  negatif:
+    - Ce film n'est pas terrible.
+    - Pas génial du tout.
+    - Je n'ai pas réussi à m'intéresser à l'histoire.
+    - Ce n'est pas drôle, même pas un peu.
+    - Aucune émotion, aucun rythme.
+    - Je ne comprends pas les bonnes critiques.
+    - Pas convaincu par ce film.
+    - Ce n'est pas du tout à la hauteur.
+    - Je ne conseille ce film à personne.
+    - Il ne se passe rien pendant deux heures.
+    - Je n'ai rien ressenti devant ce film.
+    - Pas une seule bonne idée dans ce scénario.
+    - Ce n'est pas le chef-d'œuvre annoncé, loin de là.
+    - Je ne retournerai pas voir un film de ce réalisateur.
+    - Les acteurs ne sont pas crédibles une seconde.
+    - On ne croit à aucun personnage.
+    - Je n'ai pas tenu jusqu'à la fin.
+    - Ce n'était pas la peine de faire une suite.
+    - Pas à la hauteur du livre.
+    - Je ne vois vraiment pas l'intérêt de ce film.
+
+ironie:
+  negatif:
+    - Magnifique, j'ai dormi tout le film.
+    - Quelle réussite, j'ai quitté la salle au bout de vingt minutes.
+    - Excellent somnifère, je recommande à ceux qui dorment mal.
+    - Chapeau, réussir à rendre une comédie aussi triste.
+    - Génial, deux heures à regarder des explosions sans histoire.
+    - Merci pour ces dix euros jetés par la fenêtre.
+    - Bravo pour ce scénario écrit sur un coin de table.
+    - Incroyable, pas une seule réplique drôle dans une comédie.
+    - Super la fin, on l'avait tous vue venir dès le début.
+    - Quel chef-d'œuvre... de l'ennui.
+    - Fantastique, encore un remake dont personne ne voulait.
+    - Parfait si vous aimez regarder le plafond pendant deux heures.
+    - Bien joué, vous avez réussi à gâcher le livre.
+    - Formidable, les effets spéciaux datent de l'an 2000.
+    - Ah oui, vraiment palpitant, j'ai compté les dalles du plafond.
+    - Un grand merci pour ce moment de solitude.
+    - Belle performance : rendre une histoire vraie complètement fausse.
+    - Génial, une heure de plus que nécessaire.
+    - Quelle bonne idée de couper toutes les meilleures scènes.
+    - Bravo aux acteurs qui ont l'air aussi ennuyés que nous.
+  positif:
+    - Je pensais détester ce film, raté, je l'ai adoré.
+    - Moi qui ne pleure jamais au cinéma, c'est raté.
+    - Je venais pour me moquer et je suis reparti conquis.
+    - J'avais prévu de dormir, impossible tant c'était prenant.
+    - Dommage qu'il se termine, j'en aurais pris deux heures de plus.
+
+contraste:
+  positif:
+    - Quelques défauts, mais l'ensemble est vraiment réussi.
+    - Le scénario est simple, pourtant on est captivé.
+    - Malgré un budget modeste, le résultat est superbe.
+    - La première heure est poussive, la seconde est magistrale.
+    - Je craignais le pire, mais c'est une très belle surprise.
+    - Pas parfait, mais terriblement attachant.
+    - Un sujet difficile, traité avec beaucoup de délicatesse.
+    - On pourrait reprocher la fin, mais tout le reste est brillant.
+    - Malgré mes doutes sur l'acteur principal, il est parfait.
+    - Le film démarre doucement puis devient passionnant.
+    - Un peu de mal à entrer dedans, puis j'ai été emporté.
+    - Les effets spéciaux vieillissent, l'émotion reste intacte.
+    - Mes amis n'ont pas aimé, moi j'ai trouvé ça magnifique.
+    - Certaines scènes sont maladroites, mais quelle émotion.
+    - Un casting inconnu, et pourtant des performances remarquables.
+  negatif:
+    - Belle image, mais aucune émotion.
+    - Le casting est prestigieux, le film est vide.
+    - Une bonne idée de départ, gâchée par une réalisation paresseuse.
+    - Les vingt premières minutes sont bonnes, ensuite plus rien.
+    - Malgré de beaux paysages, l'histoire ne décolle jamais.
+    - J'aime beaucoup ce réalisateur, mais celui-ci est un échec.
+    - La musique est réussie, dommage que le reste ne suive pas.
+    - Des acteurs talentueux perdus dans un scénario absurde.
+    - Visuellement impressionnant, mais terriblement creux.
+    - L'histoire commence bien puis s'effondre complètement.
+    - J'avais beaucoup d'attentes, je suis sorti déçu.
+    - Quelques bonnes scènes ne suffisent pas à sauver ce film.
+    - Bien filmé, mais d'un ennui profond.
+    - Le livre était passionnant, l'adaptation est plate.
+    - Tout le monde en parle, je ne comprends pas pourquoi.
+
+expressions:
+  positif:
+    - Une claque visuelle.
+    - Un film qui reste en tête longtemps après la séance.
+    - J'ai eu la chair de poule.
+    - Je suis sorti de la salle sur un petit nuage.
+    - Un film qui met du baume au cœur.
+    - J'ai versé ma petite larme.
+    - Une pépite à voir absolument.
+    - Ça vaut largement le détour.
+    - Je n'ai pas décroché une seconde.
+    - On en redemande.
+    - Un bijou d'émotion.
+    - Il coche toutes les cases.
+  negatif:
+    - Une purge.
+    - Je me suis endormi devant.
+    - J'ai failli sortir avant la fin.
+    - Une catastrophe de bout en bout.
+    - Ça ne vole pas haut.
+    - Un film à oublier très vite.
+    - Du réchauffé sans saveur.
+    - C'est le néant.
+    - On frôle le ridicule à chaque scène.
+    - Le film tombe à plat.
+    - Un pétard mouillé.
+    - J'ai eu envie de partir à l'entracte.
+
+familier:
+  positif:
+    - trop stylé ce film
+    - c'est une dinguerie 🔥🔥
+    - j'ai kiffé de ouf
+    - foncez le voir c'est trop bien
+    - frissons de fou à la fin 😭❤️
+    - le film de l'année sans hésiter
+    - incroyable ce film mdr j'ai trop ri
+    - validé à 100% 👍
+    - j'ai adoré grave
+    - pépite absolue allez-y les yeux fermés
+    - meilleur film que j'ai vu depuis longtemps ptn
+    - ce film c'est une masterclass
+  negatif:
+    - trop nul ce film
+    - grosse déception 👎
+    - daube intersidérale
+    - j'ai perdu mon temps mdr
+    - c'était tellement chiant 😴😴
+    - film éclaté au sol
+    - même pas la peine d'y aller
+    - je me suis fait chier grave
+    - pire film de l'année sérieux
+    - nul à chier
+    - bof bof bof
+    - arnaque totale ce film 😡

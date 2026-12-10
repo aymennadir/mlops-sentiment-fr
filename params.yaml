@@ -120,3 +120,9 @@ retrain:                          # réentraînement automatique après un drift
   restart_api: true               # redémarrer le conteneur api après une promotion
   check_interval_minutes: 30      # mode --watch : une vérification toutes les 30 min
   report: reports/retrain.json    # résumé du dernier réentraînement (décision et scores)
+
+cas_difficiles:                   # négations, ironie, contrastes... (erreurs vues dans l'application)
+  test_file: data/cas_difficiles/test.yaml     # tests de comportement : jamais vus à l'entraînement
+  train_file: data/cas_difficiles/train.yaml   # exemples ajoutés au réentraînement (formulés autrement)
+  train_repeat: 3                 # chaque exemple compte 3 fois : ~140 phrases face à ~4 000 textes
+  report: reports/behavior.json   # résultat du dernier test (python -m src.models.behavior)

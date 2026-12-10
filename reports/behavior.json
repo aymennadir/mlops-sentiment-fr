@@ -1,0 +1,93 @@
+{
+  "version": 6,
+  "taux_reussite": 0.74,
+  "reussis": 37,
+  "total": 50,
+  "par_categorie": {
+    "contraste": 1.0,
+    "expressions": 0.8,
+    "familier": 0.9,
+    "ironie": 0.375,
+    "negation": 0.5833333333333334
+  },
+  "echecs": [
+    {
+      "categorie": "negation",
+      "texte": "Ce film n'est pas mauvais du tout.",
+      "etiquette": "positif",
+      "predit": "negatif"
+    },
+    {
+      "categorie": "negation",
+      "texte": "Rien à redire, ni sur le scénario ni sur les acteurs.",
+      "etiquette": "positif",
+      "predit": "negatif"
+    },
+    {
+      "categorie": "negation",
+      "texte": "Aucune fausse note du début à la fin.",
+      "etiquette": "positif",
+      "predit": "negatif"
+    },
+    {
+      "categorie": "negation",
+      "texte": "On ne voit pas passer les deux heures.",
+      "etiquette": "positif",
+      "predit": "negatif"
+    },
+    {
+      "categorie": "negation",
+      "texte": "Je ne le reverrai jamais.",
+      "etiquette": "negatif",
+      "predit": "positif"
+    },
+    {
+      "categorie": "ironie",
+      "texte": "Bravo, deux heures de ma vie que je ne récupérerai jamais.",
+      "etiquette": "negatif",
+      "predit": "positif"
+    },
+    {
+      "categorie": "ironie",
+      "texte": "Merci au réalisateur pour cette magnifique sieste.",
+      "etiquette": "negatif",
+      "predit": "positif"
+    },
+    {
+      "categorie": "ironie",
+      "texte": "Super, j'ai enfin trouvé un remède contre l'insomnie.",
+      "etiquette": "negatif",
+      "predit": "positif"
+    },
+    {
+      "categorie": "ironie",
+      "texte": "Formidable, j'ai deviné la fin au bout de cinq minutes.",
+      "etiquette": "negatif",
+      "predit": "positif"
+    },
+    {
+      "categorie": "ironie",
+      "texte": "Félicitations, le film le plus long de ma vie.",
+      "etiquette": "negatif",
+      "predit": "positif"
+    },
+    {
+      "categorie": "expressions",
+      "texte": "J'en ai eu des frissons jusqu'au générique.",
+      "etiquette": "positif",
+      "predit": "negatif"
+    },
+    {
+      "categorie": "expressions",
+      "texte": "Je suis resté scotché à mon siège.",
+      "etiquette": "positif",
+      "predit": "negatif"
+    },
+    {
+      "categorie": "familier",
+      "texte": "grave une dinguerie ce film",
+      "etiquette": "positif",
+      "predit": "negatif"
+    }
+  ]
+}

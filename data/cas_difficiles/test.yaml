@@ -1,0 +1,73 @@
+# Tests de comportement : phrases piégeuses que le modèle doit bien classer.
+# JAMAIS utilisées à l'entraînement (les exemples d'entraînement sont dans train.yaml,
+# formulés autrement : un test vérifie qu'aucune phrase n'est dans les deux fichiers).
+# Format : catégorie -> étiquette attendue -> liste de phrases.
+
+negation:          # « pas » + mot négatif = avis positif, et inversement
+  positif:
+    - Ce film n'est pas mauvais du tout.
+    - Je ne me suis pas ennuyé une seule seconde.
+    - Rien à redire, ni sur le scénario ni sur les acteurs.
+    - Je ne regrette absolument pas d'avoir payé ma place.
+    - Aucune fausse note du début à la fin.
+    - On ne voit pas passer les deux heures.
+  negatif:
+    - Je ne recommande pas ce film.
+    - Ce n'est vraiment pas un bon film.
+    - Je n'ai pas aimé, ni l'histoire ni les personnages.
+    - Rien ne fonctionne dans ce film.
+    - Je ne le reverrai jamais.
+    - Pas une seule scène ne m'a ému.
+
+ironie:            # mots positifs pour dire du mal
+  negatif:
+    - Bravo, deux heures de ma vie que je ne récupérerai jamais.
+    - Génial, encore une suite inutile, exactement ce qu'il nous fallait...
+    - Merci au réalisateur pour cette magnifique sieste.
+    - Quel talent pour rendre une bonne histoire aussi ennuyeuse !
+    - Super, j'ai enfin trouvé un remède contre l'insomnie.
+    - Formidable, j'ai deviné la fin au bout de cinq minutes.
+    - Bel exploit de gâcher un aussi bon casting.
+    - Félicitations, le film le plus long de ma vie.
+
+contraste:         # « mais », « malgré », « pourtant » : la fin de la phrase compte
+  positif:
+    - Le début est lent, mais la dernière demi-heure est absolument géniale.
+    - Malgré quelques longueurs, c'est un très beau film.
+    - Je n'attendais rien de ce film et pourtant il m'a bouleversé.
+    - Les critiques étaient mauvaises, mais j'ai adoré.
+    - Un peu trop long, mais quel plaisir de retrouver ces personnages.
+  negatif:
+    - Les décors sont superbes mais l'histoire est d'un ennui mortel.
+    - De bons acteurs, mais un scénario complètement creux.
+    - J'avais adoré la bande-annonce, pourtant le film m'a beaucoup déçu.
+    - Malgré une belle photographie, je me suis ennuyé du début à la fin.
+    - Le premier volet était excellent, celui-ci est raté.
+
+expressions:       # expressions toutes faites, sans mot clairement positif ou négatif
+  positif:
+    - Un film qui vous prend aux tripes.
+    - J'en ai eu des frissons jusqu'au générique.
+    - J'ai ri aux larmes du début à la fin.
+    - Ce film m'a mis une claque.
+    - Je suis resté scotché à mon siège.
+  negatif:
+    - Un vrai navet.
+    - J'ai regardé ma montre toutes les cinq minutes.
+    - Le scénario tient sur un timbre-poste.
+    - J'ai piqué du nez au bout d'une demi-heure.
+    - Ça ne casse pas trois pattes à un canard.
+
+familier:          # style tweet : abréviations, argot, emojis
+  positif:
+    - Trop bien ce film !!! 😍😍
+    - grave une dinguerie ce film
+    - meilleur film de l'année jpp 🔥
+    - franchement jsuis sorti de la salle avec le sourire
+    - masterclass du début à la fin 👏👏
+  negatif:
+    - nul nul nul
+    - franchement jsuis sorti déçu, grosse arnaque
+    - quelle daube sérieux 🤮
+    - jpp de ce film c'était trop long 😴
+    - remboursez-moi svp

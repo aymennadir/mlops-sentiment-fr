@@ -230,7 +230,7 @@
       {\scriptsize Chaque entraînement suivi dans MLflow, modèles rangés dans un
       registre.}};
     \node[tuile=bleu]  (o3) at (9.4,0)   {\textbf{3. Comparer}\\[2pt]
-      {\scriptsize Baseline TF-IDF, 7 algorithmes, CamemBERT ; réglages par Optuna.}};
+      {\scriptsize Baseline TF-IDF et CamemBERT, réglages optimisés par Optuna.}};
     \node[tuile=vert]  (o4) at (0,-2.55)  {\textbf{4. Servir}\\[2pt]
       {\scriptsize API FastAPI dans Docker, interface web et application mobile.}};
     \node[tuile=vert]  (o5) at (4.7,-2.55) {\textbf{5. Surveiller}\\[2pt]
@@ -289,14 +289,12 @@
     \node[etape]      (pre)  at (3.0,0)   {\textbf{prepare}\\{\scriptsize nettoyage, découpage}};
     \node[etape=vert] (tune) at (6.0,1.75) {\textbf{tune\_*}\\{\scriptsize Optuna}};
     \node[etape]      (tr)   at (6.0,0)   {\textbf{train\_*}\\{\scriptsize baseline, CamemBERT}};
-    \node[etape=vert] (cmp)  at (6.0,-1.75){\textbf{compare\_models}\\{\scriptsize 7 algorithmes}};
     \node[etape]      (ev)   at (9.0,0)   {\textbf{evaluate}\\{\scriptsize jeu de test}};
     \node[etape]      (reg)  at (12.0,0)  {\textbf{register}\\{\scriptsize registre MLflow}};
 
     \draw[fleche] (dl) -- (pre);
     \draw[fleche] (pre) -- (tr);
     \draw[fleche] (pre.north east) -- (tune.west);
-    \draw[fleche] (pre.south east) -- (cmp.west);
     \draw[fleche] (tr) -- (ev);
     \draw[fleche] (ev) -- (reg);
     \draw[fleche, dashed] (tune) -- node[etiq, right] {réglages retenus} (tr);
@@ -333,61 +331,52 @@
   \end{columns}
 \end{frame}
 
-% =============================================================== 7. MODÈLES ET COMPARAISON
-\begin{frame}{Modèles, comparaison et optimisation}
-  \begin{columns}[c]
-    \begin{column}{0.42\textwidth}
-      \begin{block}{Baseline TF-IDF}
+% =============================================================== 7. MODÈLES
+\begin{frame}{Les deux modèles}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Baseline : TF-IDF + régression logistique}
         \footnotesize
         \begin{itemize}
-          \item Unigrammes et bigrammes, 24\,778 termes.
-          \item Régression logistique, $C = 2{,}79$.
-          \item Réglages trouvés par \textbf{Optuna} (30 essais) : F1 = 0,931 en
-                validation.
+          \item \textbf{Principe :} compte les mots qui pèsent
+                (\og nul\fg{}, \og bravo\fg{}, \og ennuyeux\fg{}) et leurs paires.
+          \item \textbf{Optuna}, 30 essais : $C = 2{,}79$, 24\,778 termes.
+          \item Simple, rapide, facile à expliquer.
         \end{itemize}
       \end{block}
+      \centering
+      \begin{tikzpicture}
+        \node[chiffre=vert, text width=2.5cm, minimum height=1.25cm] at (0,0)
+          {{\Large\bfseries\color{vert} 91,6\,\%}\\{\scriptsize F1 sur le test}};
+        \node[chiffre=vert, text width=2.5cm, minimum height=1.25cm] at (3.2,0)
+          {{\Large\bfseries\color{vert} 9 s}\\{\scriptsize d'entraînement}};
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.48\textwidth}
       \begin{exampleblock}{CamemBERT fine-tuné}
         \footnotesize
         \begin{itemize}
-          \item \texttt{camembert-base}, 1 époque sur 3\,000 avis.
-          \item 128 tokens, taux d'apprentissage $4 \cdot 10^{-5}$, lots de 8.
-          \item Optuna (4 essais sur 500 avis) : pas de gain sur le test.
+          \item \textbf{Principe :} modèle de langue français ; il lit toute la phrase
+                et comprend le contexte.
+          \item 3\,000 avis, 1 époque, 128 tokens, réglages choisis par Optuna.
+          \item Plus précis, mais lourd sur CPU.
         \end{itemize}
       \end{exampleblock}
-    \end{column}
-    \begin{column}{0.56\textwidth}
       \centering
       \begin{tikzpicture}
-        \begin{axis}[
-            xbar,
-            width=4.6cm, height=5.4cm,
-            xmin=0, xmax=1.2,
-            bar width=8pt,
-            ytick={1,...,7},
-            yticklabels={KMeans (non supervisé), Arbre de décision, KNN, Forêt aléatoire,
-                         Naive Bayes, SVM linéaire, Régression logistique},
-            y tick label style={font=\scriptsize},
-            xtick={0,0.5,1},
-            x tick label style={font=\scriptsize, /pgf/number format/use comma},
-            xlabel={F1 en validation},
-            xlabel style={font=\footnotesize},
-            axis x line*=bottom, axis y line*=left,
-            xmajorgrids, grid style={gray!25},
-            enlarge y limits=0.1,
-            point meta=x,
-            nodes near coords={\pgfmathprintnumber[fixed,fixed zerofill,precision=3,use comma]{\pgfplotspointmeta}},
-            nodes near coords align={horizontal},
-            every node near coord/.append style={font=\scriptsize, text=black!80},
-          ]
-          \addplot[fill=serieA, draw=none] coordinates {
-            (0.484,1) (0.737,2) (0.839,3) (0.883,4) (0.912,5) (0.927,6) (0.931,7)};
-        \end{axis}
+        \node[chiffre=bleu, text width=2.5cm, minimum height=1.25cm] at (0,0)
+          {{\Large\bfseries\color{bleu} 93,0\,\%}\\{\scriptsize F1 sur le test}};
+        \node[chiffre=bleu, text width=2.5cm, minimum height=1.25cm] at (3.2,0)
+          {{\Large\bfseries\color{bleu} 52 min}\\{\scriptsize d'entraînement}};
       \end{tikzpicture}
-
-      {\scriptsize\color{gris} Même TF-IDF pour les 7 algorithmes. KMeans ignore les
-      étiquettes : proche du hasard.}
     \end{column}
   \end{columns}
+
+  \vspace{0.3cm}
+  \begin{beamercolorbox}[wd=\textwidth,sep=6pt,center,rounded=true,shadow=true]{carte claire}
+    \small CamemBERT gagne \textbf{1,4 point de F1} : c'est lui qui est mis en production.
+    La baseline sert de point de comparaison.
+  \end{beamercolorbox}
 \end{frame}
 
 \section{Mise en production}

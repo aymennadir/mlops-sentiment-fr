@@ -8,15 +8,19 @@ import pytest
 from src.monitoring import prediction_log, pushgateway
 from src.monitoring.retrain_on_drift import (
     ALLOCINE,
+    BEHAVIOR,
+    HARD,
     NEW,
     annotate,
     last_retrain_date,
+    merge_annotations,
     should_promote,
     training_mix,
 )
 
 LABELS = {0: "negatif", 1: "positif"}
-CFG = {"min_gain": 0.0, "max_regression": 0.01}
+CFG = {"min_gain": 0.0, "max_regression": {ALLOCINE: 0.01, NEW: 0.01, BEHAVIOR: 0.0}}
+PROD = {NEW: 0.75, ALLOCINE: 0.935, BEHAVIOR: 0.70}
 
 
 def test_annotate_keeps_only_known_positive_or_negative_texts():
@@ -35,24 +39,54 @@ def test_annotate_keeps_only_known_positive_or_negative_texts():
 
 
 @pytest.mark.parametrize(
-    ("candidate", "production", "expected", "reason"),
+    ("candidate", "expected", "reason"),
     [
-        ({NEW: 0.85, ALLOCINE: 0.93}, {NEW: 0.75, ALLOCINE: 0.935}, True, "meilleur"),
-        ({NEW: 0.74, ALLOCINE: 0.94}, {NEW: 0.75, ALLOCINE: 0.935}, False, "pas meilleur"),
-        ({NEW: 0.90, ALLOCINE: 0.90}, {NEW: 0.75, ALLOCINE: 0.935}, False, "oublie"),
-        ({NEW: 0.80, ALLOCINE: 0.80}, None, True, "aucun modèle"),
+        ({NEW: 0.85, ALLOCINE: 0.93, BEHAVIOR: 0.70}, True, "meilleur"),
+        ({NEW: 0.74, ALLOCINE: 0.94, BEHAVIOR: 0.90}, False, "pas meilleur"),
+        ({NEW: 0.90, ALLOCINE: 0.90, BEHAVIOR: 0.90}, False, "régresse sur les avis Allociné"),
+        ({NEW: 0.90, ALLOCINE: 0.94, BEHAVIOR: 0.65}, False, "régresse sur les cas difficiles"),
     ],
 )
-def test_promotion_rule(candidate, production, expected, reason):
-    promoted, why = should_promote(candidate, production, CFG)
+def test_promotion_rule_after_a_drift(candidate, expected, reason):
+    promoted, why = should_promote(candidate, PROD, CFG)
     assert promoted is expected
     assert reason in why
 
 
+def test_promotion_without_production_model():
+    assert should_promote({NEW: 0.5, ALLOCINE: 0.5, BEHAVIOR: 0.5}, None, CFG)[0]
+
+
 def test_promotion_tolerates_a_small_drop_on_allocine():
     # -0,005 sur Allociné : sous la tolérance de 0,01, le gain sur les tweets l'emporte
-    promoted, _ = should_promote({NEW: 0.85, ALLOCINE: 0.930}, {NEW: 0.75, ALLOCINE: 0.935}, CFG)
-    assert promoted
+    candidate = {NEW: 0.85, ALLOCINE: 0.930, BEHAVIOR: 0.70}
+    assert should_promote(candidate, PROD, CFG)[0]
+
+
+@pytest.mark.parametrize(
+    ("candidate", "expected", "reason"),
+    [
+        ({NEW: 0.75, ALLOCINE: 0.935, BEHAVIOR: 0.85}, True, "meilleur sur les cas difficiles"),
+        ({NEW: 0.80, ALLOCINE: 0.94, BEHAVIOR: 0.70}, False, "pas meilleur sur les cas"),
+        ({NEW: 0.70, ALLOCINE: 0.935, BEHAVIOR: 0.85}, False, "régresse sur les nouvelles"),
+    ],
+)
+def test_promotion_rule_when_forced_targets_hard_cases(candidate, expected, reason):
+    # --force : l'objectif est les cas difficiles ; les tweets deviennent un garde-fou
+    promoted, why = should_promote(candidate, PROD, CFG, target=BEHAVIOR)
+    assert promoted is expected
+    assert reason in why
+
+
+def test_merge_annotations_keeps_previous_ones_without_duplicates():
+    previous = pd.DataFrame({"text": ["vieux tweet", "tweet repris"], "label": ["positif"] * 2})
+    new = pd.DataFrame({"text": ["tweet repris", "nouveau"], "label": ["negatif", "positif"]})
+    merged = merge_annotations(previous, new)
+    assert merged.set_index("text")["label"].to_dict() == {
+        "vieux tweet": "positif",  # appris la fois d'avant : on le garde
+        "tweet repris": "negatif",  # annoté deux fois : la plus récente l'emporte
+        "nouveau": "positif",
+    }
 
 
 def test_training_mix_keeps_original_reviews_and_adds_annotated_texts(tmp_path):
@@ -65,10 +99,12 @@ def test_training_mix_keeps_original_reviews_and_adds_annotated_texts(tmp_path):
         "data": {"processed_dir": str(tmp_path), "text_column": "review", "label_column": "label"},
     }
     annotated = pd.DataFrame({"text": ["bof #nul", "top !"], "label": ["negatif", "positif"]})
-    mix = training_mix(params, "baseline", annotated)
-    assert mix["source"].value_counts().to_dict() == {ALLOCINE: 6, NEW: 2}
+    hard = pd.DataFrame({"review": ["pas mauvais"] * 3, "label": [1] * 3})
+    mix = training_mix(params, "baseline", annotated, hard)
+    assert mix["source"].value_counts().to_dict() == {ALLOCINE: 6, HARD: 3, NEW: 2}
     new = mix[mix["source"] == NEW].set_index("review")["label"].to_dict()
     assert new == {"bof #nul": 0, "top !": 1}  # étiquettes converties en 0/1
+    assert len(training_mix(params, "baseline", annotated)) == 8  # sans cas difficiles
 
 
 def test_prediction_log_since_keeps_only_newer_predictions(tmp_path):

@@ -3,14 +3,18 @@
     python -m src.monitoring.retrain_on_drift                    # une vérification
     python -m src.monitoring.retrain_on_drift --model baseline   # démo rapide (~2 min)
     python -m src.monitoring.retrain_on_drift --watch            # mode automatique (boucle)
+    python -m src.monitoring.retrain_on_drift --force            # sans drift : cas difficiles
 
 1. Evidently compare les prédictions reçues depuis le dernier réentraînement à la référence.
 2. Pas de drift : rien à faire. Drift : les textes reçus sont « annotés » (ici simulé avec
    les étiquettes du jeu de tweets ; en entreprise, ce serait une équipe d'annotation).
-3. Un nouveau modèle est entraîné sur avis Allociné + textes annotés (tracé dans MLflow).
-4. Il est évalué sur DEUX tests : les avis Allociné et des tweets jamais vus.
-5. Il entre au registre en staging, et ne passe en production que s'il est meilleur sur
-   les nouvelles données SANS oublier les avis Allociné.
+3. Un nouveau modèle est entraîné sur avis Allociné + textes annotés (ceux de ce
+   réentraînement et des précédents) + cas difficiles (négations, ironie...).
+4. Il est évalué sur TROIS tests : les avis Allociné, des tweets jamais vus et les tests de
+   comportement (phrases piégeuses jamais vues, src/models/behavior.py).
+5. Il entre au registre en staging, et ne passe en production que s'il progresse sur
+   l'objectif (les nouvelles données ; les cas difficiles avec --force) SANS régresser sur
+   les autres tests.
 6. Si promu : l'API redémarre et charge le nouveau modèle.
 """
 
@@ -33,12 +37,21 @@ import pandas as pd
 from mlflow import MlflowClient
 
 from src.config import load_params, setup_mlflow
+from src.models import behavior
 from src.models.metrics import compute_metrics, confusion_figure
 from src.models.register import get_alias, register_run, set_production
 from src.monitoring import drift_report, prediction_log, pushgateway
 from src.monitoring.simulate_traffic import api_url
 
-ALLOCINE, NEW = "allocine", "nouvelles_donnees"  # les deux jeux de test
+ALLOCINE, NEW = "allocine", "nouvelles_donnees"  # les deux jeux de test (F1)
+BEHAVIOR = "comportement"  # tests de comportement (taux de cas difficiles réussis)
+HARD = "cas_difficiles"  # source des exemples difficiles dans le mélange d'entraînement
+NEW_DATA_ARTIFACT = "data/nouvelles_donnees.parquet"  # textes annotés, rangés avec le modèle
+TEST_NAMES = {
+    ALLOCINE: "les avis Allociné (F1)",
+    NEW: "les nouvelles données (F1)",
+    BEHAVIOR: "les cas difficiles (réussite)",
+}
 
 
 # --- 2. Annotation (simulée) -------------------------------------------------------------
@@ -68,6 +81,30 @@ def annotate(texts: list[str], oracle: pd.DataFrame) -> pd.DataFrame:
     return annotated.reset_index(drop=True)
 
 
+def previous_annotations(params: dict[str, Any], run_id: str | None) -> pd.DataFrame:
+    """Textes annotés lors des réentraînements précédents (rangés avec le modèle en production).
+
+    Sans eux, chaque réentraînement n'apprendrait que les textes reçus depuis le dernier :
+    le modèle « oublierait » les tweets appris la fois d'avant."""
+    from mlflow.exceptions import MlflowException
+
+    empty = pd.DataFrame({"text": pd.Series(dtype=str), "label": pd.Series(dtype=str)})
+    if run_id is None:
+        return empty
+    try:
+        path = mlflow.artifacts.download_artifacts(run_id=run_id, artifact_path=NEW_DATA_ARTIFACT)
+    except (MlflowException, OSError):  # modèle du pipeline DVC : pas de textes annotés
+        return empty
+    data = pd.read_parquet(path)
+    return pd.DataFrame({"text": data["review"], "label": data["label"].map(params["labels"])})
+
+
+def merge_annotations(previous: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
+    """Anciennes + nouvelles annotations, sans doublon (la plus récente l'emporte)."""
+    merged = pd.concat([previous, new], ignore_index=True)
+    return merged.drop_duplicates("text", keep="last").reset_index(drop=True)
+
+
 # --- 3. Données d'entraînement et de test ------------------------------------------------
 
 
@@ -76,8 +113,14 @@ def label_ids(names: pd.Series, labels: dict[int, str]) -> pd.Series:
     return names.map({name: i for i, name in labels.items()}).astype(int)
 
 
-def training_mix(params: dict[str, Any], kind: str, annotated: pd.DataFrame) -> pd.DataFrame:
-    """Avis Allociné d'origine (même échantillon qu'au premier entraînement) + textes annotés.
+def training_mix(
+    params: dict[str, Any],
+    kind: str,
+    annotated: pd.DataFrame,
+    hard: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Avis Allociné d'origine (même échantillon qu'au premier entraînement) + textes annotés
+    + exemples difficiles (`hard` : colonnes review, label, déjà répétés, voir behavior).
 
     Garder les avis d'origine évite l'« oubli » : un modèle réentraîné seulement sur des
     tweets deviendrait moins bon sur les avis de films."""
@@ -93,7 +136,10 @@ def training_mix(params: dict[str, Any], kind: str, annotated: pd.DataFrame) -> 
     new = pd.DataFrame(
         {"review": annotated["text"], "label": label_ids(annotated["label"], params["labels"])}
     ).assign(source=NEW)
-    mix = pd.concat([allocine, new], ignore_index=True)
+    parts = [allocine, new] + (
+        [] if hard is None else [hard[["review", "label"]].assign(source=HARD)]
+    )
+    mix = pd.concat(parts, ignore_index=True)
     return mix.sample(frac=1, random_state=seed).reset_index(drop=True)  # mélange
 
 
@@ -116,36 +162,43 @@ def test_sets(params: dict[str, Any]) -> dict[str, pd.DataFrame]:
 
 
 def should_promote(
-    candidate: dict[str, float], production: dict[str, float] | None, cfg: dict[str, Any]
+    candidate: dict[str, float],
+    production: dict[str, float] | None,
+    cfg: dict[str, Any],
+    target: str = NEW,
 ) -> tuple[bool, str]:
-    """Règle de promotion après un drift (scores = F1 par jeu de test).
+    """Règle de promotion (scores par test : F1, ou taux de réussite des cas difficiles).
 
-    Le candidat doit être meilleur sur les nouvelles données ET ne pas perdre plus de
-    max_regression sur les avis Allociné."""
+    Le candidat doit progresser de plus de min_gain sur l'objectif (`target` : les nouvelles
+    données après un drift, les cas difficiles avec --force) ET ne perdre sur aucun autre
+    test plus que sa tolérance (max_regression)."""
     if production is None:
         return True, "aucun modèle en production"
-    gain = candidate[NEW] - production[NEW]
-    drop = production[ALLOCINE] - candidate[ALLOCINE]
+    gain = candidate[target] - production[target]
     if gain <= cfg["min_gain"]:
-        return False, f"pas meilleur sur les nouvelles données (F1 {gain:+.3f})"
-    if drop > cfg["max_regression"]:
-        return False, (
-            f"oublie les avis Allociné (F1 {-drop:+.3f}, baisse tolérée "
-            f"{cfg['max_regression']:.3f})"
-        )
-    return True, (
-        f"meilleur sur les nouvelles données (F1 {gain:+.3f}) "
-        f"sans oublier les avis Allociné (F1 {-drop:+.3f})"
-    )
+        return False, f"pas meilleur sur {TEST_NAMES[target]} ({gain:+.3f})"
+    for name, tolerance in cfg["max_regression"].items():
+        if name == target or name not in candidate or name not in production:
+            continue
+        drop = production[name] - candidate[name]
+        if drop > tolerance:
+            return False, (
+                f"régresse sur {TEST_NAMES[name]} ({-drop:+.3f}, baisse tolérée {tolerance:.3f})"
+            )
+    return True, f"meilleur sur {TEST_NAMES[target]} ({gain:+.3f}) sans régresser ailleurs"
 
 
 def evaluate_production(
-    params: dict[str, Any], client: MlflowClient, tests: dict[str, pd.DataFrame]
-) -> tuple[str | None, dict[str, float] | None]:
-    """F1 du modèle en production sur les deux tests (version, scores), ou (None, None).
+    params: dict[str, Any],
+    client: MlflowClient,
+    tests: dict[str, pd.DataFrame],
+    cases: pd.DataFrame,
+) -> tuple[Any, dict[str, float] | None]:
+    """Le modèle en production (version du registre ou None) et ses scores sur les trois tests.
 
     Sur Allociné : le score déjà calculé à l'étape 5 (tag test_f1). Sur les nouvelles
-    données : on le calcule maintenant, en rechargeant le modèle comme le fait l'API."""
+    données et les cas difficiles : on les calcule maintenant, en rechargeant le modèle
+    comme le fait l'API."""
     from src.models.evaluate import to_label_ids
 
     name = params["mlflow"]["registered_model_name"]
@@ -153,12 +206,23 @@ def evaluate_production(
     if version is None:
         return None, None
     model = mlflow.pyfunc.load_model(f"models:/{name}/{version.version}")
-    preds = to_label_ids(model.predict(tests[NEW]["review"].tolist()), params["labels"])
-    new_f1 = compute_metrics(tests[NEW]["label"], preds)["f1"]
+
+    def predict(texts: list[str]) -> list[int]:
+        return to_label_ids(model.predict(texts), params["labels"])
+
+    new_f1 = compute_metrics(tests[NEW]["label"], predict(tests[NEW]["review"].tolist()))["f1"]
+    hard = behavior.evaluate(predict, cases, params["labels"])
+    behavior.print_result(hard, f"Production v{version.version}, cas difficiles")
     client.set_model_version_tag(name, version.version, "test_f1_nouvelles", str(round(new_f1, 4)))
-    del model
-    gc.collect()  # libère la mémoire avant l'entraînement
-    return version.version, {ALLOCINE: float(version.tags["test_f1"]), NEW: new_f1}
+    client.set_model_version_tag(
+        name, version.version, "test_comportement", str(round(hard["taux_reussite"], 4))
+    )
+    scores = {
+        ALLOCINE: float(version.tags["test_f1"]),
+        NEW: new_f1,
+        BEHAVIOR: hard["taux_reussite"],
+    }
+    return version, scores
 
 
 # --- 3 et 4. Réentraînement tracé dans MLflow --------------------------------------------
@@ -214,18 +278,21 @@ def retrain(
     kind: str,
     mix: pd.DataFrame,
     tests: dict[str, pd.DataFrame],
+    cases: pd.DataFrame,
     window_texts: list[str],
     drift: dict[str, Any],
+    trigger: str,
 ) -> tuple[str, dict[str, float]]:
-    """Entraîne, évalue et enregistre le candidat dans MLflow ; renvoie (run_id, F1 par test)."""
+    """Entraîne, évalue et enregistre le candidat dans MLflow ; renvoie (run_id, score par test)."""
     setup_mlflow(params)
     run_name = "baseline" if kind == "baseline" else "camembert"  # = model_type pour l'API
-    tags = {"declencheur": "drift", "part_colonnes_en_drift": str(drift["part_colonnes_en_drift"])}
+    tags = {"declencheur": trigger, "part_colonnes_en_drift": str(drift["part_colonnes_en_drift"])}
     with mlflow.start_run(run_name=run_name, tags=tags) as run:
         counts = mix["source"].value_counts()
         mlflow.log_params(
             params["baseline" if kind == "baseline" else "transformer"]
-            | {"n_allocine": int(counts.get(ALLOCINE, 0)), "n_nouvelles_donnees": int(counts[NEW])}
+            | {f"n_{source}": int(counts.get(source, 0)) for source in (ALLOCINE, NEW, HARD)}
+            | {"cas_difficiles_repetes": params["cas_difficiles"]["train_repeat"]}
         )
         start = time.perf_counter()
         predict, log_model = fit(params, kind, mix)
@@ -242,6 +309,15 @@ def retrain(
             mlflow.log_figure(confusion_figure(test["label"], preds), f"confusion_test_{name}.png")
             print(f"  candidat, test {name:18} : {metrics}")
 
+        hard = behavior.evaluate(predict, cases, params["labels"])
+        behavior.print_result(hard, "Candidat, cas difficiles")
+        scores[BEHAVIOR] = hard["taux_reussite"]
+        mlflow.log_metric(f"test_{BEHAVIOR}", hard["taux_reussite"])
+        mlflow.log_metrics(
+            {f"test_{BEHAVIOR}_{cat}": rate for cat, rate in hard["par_categorie"].items()}
+        )
+        mlflow.log_dict(hard, f"{BEHAVIOR}/resultat.json")  # dont la liste des phrases ratées
+
         # Une référence de plus pour Evidently (à côté des avis d'entraînement) : les textes
         # récents, avec les réponses du nouveau modèle (ce qu'il sait maintenant traiter).
         names = pd.Series(predict(window_texts)).map(params["labels"])
@@ -249,9 +325,11 @@ def retrain(
             reference = Path(tmp) / "reference.parquet"
             pd.DataFrame({"text": window_texts, "label": names}).to_parquet(reference)
             mlflow.log_artifact(str(reference), artifact_path="reference")
-            new_data = Path(tmp) / "nouvelles_donnees.parquet"
-            mix[mix["source"] == NEW].to_parquet(new_data)  # traçabilité des données ajoutées
-            mlflow.log_artifact(str(new_data), artifact_path="data")
+            # Textes annotés (relus au prochain réentraînement) et cas difficiles : traçabilité
+            new_data = Path(tmp) / Path(NEW_DATA_ARTIFACT).name
+            mix[mix["source"] == NEW].to_parquet(new_data)
+            mlflow.log_artifact(str(new_data), artifact_path=str(Path(NEW_DATA_ARTIFACT).parent))
+        mlflow.log_artifact(params["cas_difficiles"]["train_file"], artifact_path="data")
         mlflow.log_dict(drift, "drift/drift.json")
         log_model()
     return run.info.run_id, scores
@@ -291,62 +369,97 @@ def last_retrain_date(params: dict[str, Any]) -> str | None:
     return json.loads(path.read_text(encoding="utf-8")).get("date")
 
 
-def check_once(params: dict[str, Any], kind: str) -> dict[str, Any]:
-    """Une vérification complète ; renvoie ce qui a été fait."""
+def check_once(params: dict[str, Any], kind: str, force: bool = False) -> dict[str, Any]:
+    """Une vérification complète ; renvoie ce qui a été fait.
+
+    Avec `force`, on réentraîne même sans drift (par exemple après avoir ajouté des cas
+    difficiles) : l'objectif devient alors les tests de comportement."""
     cfg, name = params["retrain"], params["mlflow"]["registered_model_name"]
     since = last_retrain_date(params)
     print(
         f"[{datetime.now():%H:%M:%S}] Vérification du drift" + (f" depuis {since}" if since else "")
     )
     drift = drift_report.drift_report(params, since=since)
-    if drift is None:
-        return {"action": "attente : pas assez de prédictions récentes"}
-    if not drift["drift_detecte"]:
-        print(f"Pas de drift ({drift['part_colonnes_en_drift']:.0%} des colonnes) : rien à faire.")
-        return {"action": "rien : pas de drift"}
+    if not force:
+        if drift is None:
+            return {"action": "attente : pas assez de prédictions récentes"}
+        if not drift["drift_detecte"]:
+            share = drift["part_colonnes_en_drift"]
+            print(f"Pas de drift ({share:.0%} des colonnes) : rien à faire.")
+            return {"action": "rien : pas de drift"}
+        print(f"DRIFT ({drift['part_colonnes_en_drift']:.0%} des colonnes) : réentraînement.")
+    else:
+        print("Réentraînement forcé (--force) : objectif = les cas difficiles.")
+        if drift is None:  # trop peu de prédictions récentes pour un rapport de drift
+            drift = {"part_colonnes_en_drift": None, "colonnes_en_drift": [], "reference": None}
+    trigger, target = ("manuel", BEHAVIOR) if force else ("drift", NEW)
 
-    print(f"DRIFT ({drift['part_colonnes_en_drift']:.0%} des colonnes) : réentraînement.")
     log = prediction_log.log_path(params)
-    # À annoter : TOUT ce qui a été reçu depuis le dernier réentraînement (plafonné) ;
-    # nouvelle référence d'Evidently : les plus récents, comme la fenêtre du rapport de drift.
+    # À annoter : TOUT ce qui a été reçu depuis le dernier réentraînement (plafonné).
     received = [r["text"] for r in prediction_log.read_last(log, cfg["max_texts"], since)]
-    window_texts = received[-params["monitoring"]["current_window"] :]
-    annotated = annotate(received, load_tweets(params, cfg["annotation_file"]))
-    print(f"{len(annotated)} textes annotés sur {len(received)} reçus.")
-    if len(annotated) < cfg["min_annotated"]:
+    fresh = annotate(received, load_tweets(params, cfg["annotation_file"]))
+    print(f"{len(fresh)} textes annotés sur {len(received)} reçus.")
+    if not force and len(fresh) < cfg["min_annotated"]:
         print(f"Il en faut au moins {cfg['min_annotated']} : pas de réentraînement.")
         return {"action": "attente : pas assez de textes annotés"}
 
     setup_mlflow(params)
     client = MlflowClient()
     tests = test_sets(params)
-    prod_version, prod_scores = evaluate_production(params, client, tests)
+    hard_cfg = params["cas_difficiles"]
+    cases = behavior.load_cases(hard_cfg["test_file"])
+    prod, prod_scores = evaluate_production(params, client, tests, cases)
+    gc.collect()  # libère la mémoire du modèle en production avant l'entraînement
+    prod_version = None if prod is None else prod.version
     print(f"Production actuelle (v{prod_version}) : {prod_scores}")
 
-    mix = training_mix(params, kind, annotated)
-    print(f"Entraînement « {kind} » sur {len(mix)} textes ({len(annotated)} nouveaux)...")
-    run_id, scores = retrain(params, kind, mix, tests, window_texts, drift)
+    # Annotations des réentraînements précédents + nouvelles ; exemples difficiles répétés
+    previous = previous_annotations(params, None if prod is None else prod.tags.get("run_id"))
+    annotated = merge_annotations(previous, fresh)
+    hard = behavior.as_training_data(
+        behavior.load_cases(hard_cfg["train_file"]), params["labels"], hard_cfg["train_repeat"]
+    )
+    mix = training_mix(params, kind, annotated, hard)
+    print(
+        f"Entraînement « {kind} » sur {len(mix)} textes : {len(annotated)} annotés "
+        f"({len(fresh)} nouveaux, {len(previous)} déjà appris), {len(hard)} cas difficiles..."
+    )
+    # Nouvelle référence d'Evidently : les textes les plus récents (comme la fenêtre du
+    # rapport de drift) ; s'il y en a trop peu (--force), les textes annotés.
+    window = params["monitoring"]["current_window"]
+    if len(received) >= params["monitoring"]["min_current"]:
+        window_texts = received[-window:]
+    else:
+        window_texts = annotated["text"].tolist()[-window:]
+    run_id, scores = retrain(params, kind, mix, tests, cases, window_texts, drift, trigger)
 
     version = register_run(client, name, run_id)
     client.set_registered_model_alias(name, params["registry"]["staging_alias"], version.version)
-    promoted, reason = should_promote(scores, prod_scores, cfg)
+    promoted, reason = should_promote(scores, prod_scores, cfg, target)
     if promoted:
         set_production(client, name, version.version, params["registry"])
     print(("PROMU" if promoted else "NON PROMU") + f" (v{version.version}) : {reason}")
 
+    def scores_of(values: dict[str, float]) -> dict[str, Any]:
+        return {"f1": {k: values[k] for k in (ALLOCINE, NEW)}, BEHAVIOR: values[BEHAVIOR]}
+
     report = {
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
         "modele": kind,
+        "declencheur": trigger,
+        "objectif": target,
         "drift": {
             k: drift[k] for k in ("part_colonnes_en_drift", "colonnes_en_drift", "reference")
         },
         "textes_recus": len(received),
         "textes_annotes": len(annotated),
+        "textes_annotes_nouveaux": len(fresh),
+        "cas_difficiles_entrainement": len(hard),
         "textes_entrainement": len(mix),
-        "candidat": {"version": int(version.version), "run_id": run_id, "f1": scores},
+        "candidat": {"version": int(version.version), "run_id": run_id, **scores_of(scores)},
         "production_avant": None
-        if prod_version is None
-        else {"version": int(prod_version), "f1": prod_scores},
+        if prod_scores is None
+        else {"version": int(prod_version), **scores_of(prod_scores)},
         "promu": promoted,
         "raison": reason,
         "api_redemarree": False,
@@ -365,6 +478,10 @@ def check_once(params: dict[str, Any], kind: str) -> dict[str, Any]:
             "retrain_candidate_version": ("Version du dernier candidat", int(version.version)),
             "retrain_candidate_f1_new": ("F1 du candidat, nouvelles données", scores[NEW]),
             "retrain_candidate_f1_allocine": ("F1 du candidat, avis Allociné", scores[ALLOCINE]),
+            "retrain_candidate_behavior": (
+                "Part des cas difficiles réussis par le candidat",
+                scores[BEHAVIOR],
+            ),
             "retrain_production_f1_new": (
                 "F1 de l'ancienne production, nouvelles données",
                 prod_scores[NEW] if prod_scores else 0.0,
@@ -379,12 +496,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", choices=["transformer", "baseline"], help="modèle à réentraîner")
     parser.add_argument("--watch", action="store_true", help="vérifier en boucle (Ctrl+C : stop)")
+    parser.add_argument(
+        "--force", action="store_true", help="réentraîner sans drift (objectif : cas difficiles)"
+    )
     args = parser.parse_args()
+    if args.force and args.watch:
+        parser.error("--force et --watch ne vont pas ensemble")
 
     params = load_params()
     kind = args.model or params["retrain"]["model"]
     if not args.watch:
-        check_once(params, kind)
+        check_once(params, kind, force=args.force)
         return
     minutes = params["retrain"]["check_interval_minutes"]
     print(f"Mode automatique : vérification toutes les {minutes} min (Ctrl+C pour arrêter).")

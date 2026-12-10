@@ -5,7 +5,7 @@ UV ?= uv
 RUN := $(UV) run
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-all repro dag metrics push pull mlflow-ui registry rollback api docker-build up down logs ps traffic-normal traffic-drift drift retrain retrain-demo retrain-watch clean
+.PHONY: help install lint format test test-all repro dag metrics push pull mlflow-ui registry rollback api docker-build up down logs ps traffic-normal traffic-drift drift retrain retrain-demo retrain-watch retrain-hard behavior clean
 
 help: ## Affiche cette aide
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -86,6 +86,12 @@ retrain-demo: ## Même boucle avec la baseline (~2 min) : pour une démonstratio
 
 retrain-watch: ## Mode automatique : vérifie le drift toutes les 30 min (Ctrl+C pour arrêter)
 	$(RUN) python -m src.monitoring.retrain_on_drift --watch
+
+retrain-hard: ## Sans drift : réentraîne avec les cas difficiles, promu s'il en réussit plus (~1 h 30)
+	$(RUN) python -m src.monitoring.retrain_on_drift --force
+
+behavior: ## Tests de comportement (négations, ironie...) du modèle en production
+	$(RUN) python -m src.models.behavior
 
 clean: ## Supprime les caches Python / pytest / ruff
 	$(RUN) python -c "import pathlib, shutil; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('*') if p.name in {'__pycache__', '.pytest_cache', '.ruff_cache'} and '.venv' not in p.parts]"

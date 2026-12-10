@@ -115,8 +115,11 @@ retrain:                          # réentraînement automatique après un drift
   drift_test_file: data/french/test.jsonl    # tweets jamais envoyés à l'API : test des nouvelles données
   max_texts: 5000                 # textes reçus depuis le dernier réentraînement envoyés à l'annotation (au plus)
   min_annotated: 100              # en dessous, pas assez de textes annotés pour réentraîner
-  min_gain: 0.0                   # gain de F1 exigé sur les nouvelles données pour promouvoir
-  max_regression: 0.01            # baisse de F1 tolérée sur les avis Allociné (contre l'« oubli »)
+  min_gain: 0.0                   # gain exigé sur l'objectif (nouvelles données, ou cas difficiles avec --force)
+  max_regression:                 # baisse tolérée sur chacun des AUTRES tests (contre l'« oubli »)
+    allocine: 0.01                # F1 sur les avis Allociné
+    nouvelles_donnees: 0.01       # F1 sur les tweets jamais vus
+    comportement: 0.0             # taux de cas difficiles réussis : aucun recul accepté
   restart_api: true               # redémarrer le conteneur api après une promotion
   check_interval_minutes: 30      # mode --watch : une vérification toutes les 30 min
   report: reports/retrain.json    # résumé du dernier réentraînement (décision et scores)

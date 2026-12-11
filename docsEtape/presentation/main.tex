@@ -16,6 +16,7 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shadows,calc,babel}
 \usepackage{pgfplots}
+\usepackage{fontawesome5}
 \pgfplotsset{compat=1.18}
 
 % ----------------------------------------------------------------- À COMPLÉTER
@@ -70,7 +71,21 @@
   pastille/.style={circle, fill=#1, text=white, font=\footnotesize\bfseries,
                    minimum size=0.6cm, inner sep=0pt},
   pastille/.default=bleu,
+  outil/.style={fill=#1!14, text=#1!75!black, rounded corners=5pt,
+                inner xsep=4pt, inner ysep=2.5pt, font=\scriptsize\bfseries},
+  outil/.default=bleu,
 }
+
+% Diapo des technologies : une carte par famille d'outils, une pastille par outil
+\newcommand{\outil}[2][bleu]{\tikz[baseline=(o.base)]\node[outil=#1] (o) {#2};}
+\newcommand{\carte}[4]{% #1 couleur, #2 icône, #3 titre, #4 pastilles
+  \begin{beamercolorbox}[wd=\linewidth,sep=7pt,rounded=true,shadow=true]{carte #1}
+    \begin{minipage}[t][1.85cm]{\linewidth}
+      \setlength{\lineskip}{4pt}\raggedright
+      {\color{#1}\large#2}\enspace{\small\bfseries\color{#1}#3}\par\vspace{5pt}
+      #4
+    \end{minipage}
+  \end{beamercolorbox}}
 
 % ---------------------------------------------------------------------- Thème
 \usefonttheme{serif}
@@ -127,6 +142,12 @@
 \setbeamercolor{bandeau}{fg=white,bg=vert}
 \setbeamercolor{carte bleue}{fg=white,bg=bleu}
 \setbeamercolor{carte claire}{fg=bleu,bg=bleu!8}
+\setbeamercolor{carte gris}{fg=black!85,bg=gris!7}
+\setbeamercolor{carte serieA}{fg=black!85,bg=serieA!7}
+\setbeamercolor{carte serieB}{fg=black!85,bg=serieB!7}
+\setbeamercolor{carte bleu}{fg=black!85,bg=bleu!7}
+\setbeamercolor{carte vert}{fg=black!85,bg=vert!7}
+\setbeamercolor{carte rouge}{fg=black!85,bg=rouge!7}
 
 % Image si le fichier existe, sinon un cadre indiquant le fichier attendu
 \newcommand{\imageoucadre}[2]{%
@@ -380,8 +401,43 @@
   \end{beamercolorbox}
 \end{frame}
 
+% =============================================================== 8. TECHNOLOGIES
+\begin{frame}{Technologies utilisées}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \carte{gris}{\faCode}{Code et qualité}{%
+        \outil[gris]{Python 3.12} \outil[gris]{uv} \outil[gris]{ruff}
+        \outil[gris]{pytest} \outil[gris]{GitHub Actions}}
+      \vspace{0.25cm}
+      \carte{bleu}{\faFlask}{Suivi des modèles}{%
+        \outil[bleu]{MLflow tracking} \outil[bleu]{MLflow registre}}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \carte{serieA}{\faDatabase}{Données}{%
+        \outil[serieA]{DVC} \outil[serieA]{pandas} \outil[serieA]{Hugging Face}}
+      \vspace{0.25cm}
+      \carte{vert}{\faDocker}{Service}{%
+        \outil[vert]{FastAPI} \outil[vert]{Docker Compose} \outil[vert]{React Native}}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \carte{serieB}{\faBrain}{Modèles}{%
+        \outil[serieB]{scikit-learn} \outil[serieB]{CamemBERT}
+        \outil[serieB]{PyTorch} \outil[serieB]{Optuna}}
+      \vspace{0.25cm}
+      \carte{rouge}{\faChartLine}{Supervision}{%
+        \outil[rouge]{Prometheus} \outil[rouge]{Grafana}
+        \outil[rouge]{Pushgateway} \outil[rouge]{Evidently}}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.35cm}
+  \centering
+  {\scriptsize\color{gris} Uniquement des outils open source ; toute la plateforme se lance
+  avec \texttt{make up}.}
+\end{frame}
+
 \section{Mise en production}
-% =============================================================== 8. API ET DOCKER
+% =============================================================== 9. API ET DOCKER
 \begin{frame}{API et Docker}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
@@ -438,7 +494,7 @@
 \end{frame}
 
 \section{Surveillance et dérive}
-% =============================================================== 9. SUPERVISION
+% =============================================================== 10. SUPERVISION
 \begin{frame}{Supervision : Prometheus et Grafana}
   \begin{columns}[c]
     \begin{column}{0.36\textwidth}
@@ -461,7 +517,7 @@
   \end{columns}
 \end{frame}
 
-% =============================================================== 10. EVIDENTLY
+% =============================================================== 11. EVIDENTLY
 \begin{frame}{Détection de la dérive avec Evidently}
   \begin{columns}[c]
     \begin{column}{0.4\textwidth}
@@ -487,7 +543,7 @@
   \end{columns}
 \end{frame}
 
-% =============================================================== 11. EXPÉRIENCE
+% =============================================================== 12. EXPÉRIENCE
 \begin{frame}{Expérience : trafic normal et trafic qui dérive}
   \centering
   \small
@@ -516,7 +572,7 @@
 \end{frame}
 
 \section{Réentraînement automatique}
-% =============================================================== 12. BOUCLE DE RÉENTRAÎNEMENT
+% =============================================================== 13. BOUCLE DE RÉENTRAÎNEMENT
 \begin{frame}{Boucle de réentraînement}
   \centering
   \begin{tikzpicture}[font=\footnotesize]
@@ -547,7 +603,7 @@
   30 minutes.}
 \end{frame}
 
-% =============================================================== 13. DÉMONSTRATION DU GARDE-FOU
+% =============================================================== 14. DÉMONSTRATION DU GARDE-FOU
 \begin{frame}{Démonstration du garde-fou}
   \begin{columns}[c]
     \begin{column}{0.46\textwidth}
@@ -596,7 +652,7 @@
   \end{columns}
 \end{frame}
 
-% =============================================================== 14. TESTS DE COMPORTEMENT
+% =============================================================== 15. TESTS DE COMPORTEMENT
 \begin{frame}{Tests de comportement : les cas difficiles}
   \begin{columns}[T]
     \begin{column}{0.44\textwidth}
@@ -643,7 +699,7 @@
 \end{frame}
 
 \section{Résultats et bilan}
-% =============================================================== 15. RÉSULTATS ET BILAN
+% =============================================================== 16. RÉSULTATS ET BILAN
 \begin{frame}{Résultats et bilan}
   \centering
   \small
@@ -688,7 +744,7 @@
   \end{columns}
 \end{frame}
 
-% =============================================================== 16. MERCI
+% =============================================================== 17. MERCI
 \begin{frame}[plain]
   \vfill
   \begin{beamercolorbox}[wd=\textwidth,sep=14pt,center,rounded=true,shadow=true]{bandeau}

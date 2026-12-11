@@ -453,6 +453,7 @@
         \texttt{GET /health}   & état de l'API \\
         \texttt{POST /predict} & sentiment et confiance \\
         \texttt{GET /metrics}  & métriques Prometheus \\
+        \texttt{POST /feedback} & avis de l'utilisateur (juste ou faux) \\
         \texttt{/docs}         & documentation \\
         \bottomrule
       \end{tabular}
@@ -715,7 +716,7 @@
   \end{tabular}
 
   {\footnotesize\color{gris} En production : CamemBERT v6, F1 = 92,3\,\% sur Allociné et
-  82,5\,\% sur les tweets (75,8\,\% pour la v2). 75 tests automatiques, vérifiés à chaque
+  82,5\,\% sur les tweets (75,8\,\% pour la v2). 84 tests automatiques, vérifiés à chaque
   push par GitHub Actions.}
 
   \vspace{0.2cm}

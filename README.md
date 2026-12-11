@@ -51,7 +51,7 @@ flowchart LR
 | 3 | Entraînement baseline + CamemBERT avec MLflow | ✅ Fait (voir ci-dessous) |
 | 4 | Recherche d'hyperparamètres avec Optuna + comparaison d'algorithmes | ✅ Fait (voir ci-dessous) |
 | 5 | Model Registry MLflow (staging → production) | ✅ Fait (voir ci-dessous) |
-| 6 | API FastAPI (`/predict`, `/health`, `/metrics`) + interface web | ✅ Fait (voir ci-dessous) |
+| 6 | API FastAPI (`/predict`, `/health`, `/metrics`, `/feedback`) + interface web | ✅ Fait (voir ci-dessous) |
 | 7 | Docker + docker-compose | ✅ Fait (voir ci-dessous) |
 | 8 | Monitoring : Prometheus, Grafana, Evidently | ✅ Fait (voir ci-dessous) |
 | 9 | Simulation de drift + réentraînement automatique | ✅ Fait (voir ci-dessous) |
@@ -303,6 +303,7 @@ tourne sur un MLflow temporaire et vérifie :
 navigateur ──► GET /            interface web (HTML/CSS/JS, Font Awesome, responsive)
            ──► POST /predict    {"text": "..."} ──► {"label": "positif", "score": 0.96, ...}
            ──► GET /health      le modèle est-il chargé ? quelle version ?
+           ──► POST /feedback   « le verdict est-il juste ? » ──► logs/feedback.jsonl
 Prometheus ──► GET /metrics     compteurs et temps de réponse (étape 8)
                      ▲
      au démarrage : models:/allocine-sentiment@production (registre MLflow, étape 5)
@@ -321,7 +322,8 @@ Prometheus ──► GET /metrics     compteurs et temps de réponse (étape 8)
   - la confiance ;
   - la longueur des avis ;
   - les requêtes par route et par code HTTP ;
-  - le modèle servi.
+  - le modèle servi ;
+  - les retours des utilisateurs (verdict juste ou faux).
 - `static/` : l'interface web.
 
 **L'API se protège seule.** Pydantic refuse automatiquement (erreur **422**) :
@@ -342,6 +344,7 @@ Prometheus ──► GET /metrics     compteurs et temps de réponse (étape 8)
   - une jauge circulaire pour la confiance ;
   - une barre « négatif → neutre → positif » qui place l'avis ;
   - le texte analysé, le temps de calcul et la version du modèle ;
+  - la question « Le verdict est-il juste ? » avec deux boutons **Oui** et **Non** ;
   - un bouton **Copier**.
 - **Historique** : les 8 dernières analyses, gardées dans le navigateur, avec le
   pourcentage d'avis positifs et une barre de répartition.
@@ -353,6 +356,19 @@ Prometheus ──► GET /metrics     compteurs et temps de réponse (étape 8)
   - des notifications (toasts) en cas d'erreur.
 - **Lien partageable** : `/?q=ton texte` lance l'analyse directement.
 
+**Le retour des utilisateurs (bonus).** Sous chaque verdict, l'utilisateur répond à « Le
+verdict est-il juste ? » :
+- un clic envoie `POST /feedback` avec le texte, le verdict et la version du modèle ;
+- l'API en déduit la **vraie étiquette** (celle du modèle si « Oui », l'autre si « Non ») et
+  l'ajoute à `logs/feedback.jsonl` (chemin dans `monitoring.feedback_log`, hors de Git) ;
+- le compteur Prometheus `sentiment_feedback_total{verdict="correct|incorrect"}` suit la part
+  de verdicts jugés faux ;
+- ces textes corrigés par des humains pourront remplacer l'annotateur simulé du
+  réentraînement (étape 9).
+
+Les fichiers de l'interface sont servis avec `Cache-Control: no-cache` : après une mise à jour
+de l'API, le navigateur charge tout de suite la nouvelle version au lieu de garder l'ancienne.
+
 **Vérifié avec le vrai modèle** (CamemBERT v2, environ 100 ms par avis sur CPU) :
 
 | Avis envoyé | Réponse |
@@ -362,13 +378,15 @@ Prometheus ──► GET /metrics     compteurs et temps de réponse (étape 8)
 | « Pas mauvais du tout, franchement une bonne surprise. » | **positif**, 0,81 |
 | `"   "` (que des espaces) | erreur 422 |
 
-**Tests :** `tests/test_api.py` contient 13 tests, avec un **faux modèle**, donc rapides et
+**Tests :** `tests/test_api.py` contient 24 tests, avec un **faux modèle**, donc rapides et
 sans MLflow. Ils couvrent :
 - `/health` dans les cas 200 et 503 (dont la version et le F1 du modèle) ;
 - `/predict` ;
 - les 5 cas d'entrée invalide ;
 - `/metrics` ;
-- l'interface web ;
+- `/feedback` : la vraie étiquette écrite dans le journal, le compteur, les entrées
+  invalides et le journal impossible à écrire ;
+- l'interface web et son en-tête de cache ;
 - la sortie unique des deux types de modèles.
 
 ### Bonus : pourquoi la régression logistique, et pas un arbre de décision ?
@@ -762,6 +780,7 @@ Installation et lancement avec Expo Go : voir [`mobile/README.md`](mobile/README
 | `monitoring/` | Configuration de Prometheus et de Grafana |
 | `src/monitoring/` | Surveillance des données : journal des prédictions, indicateurs de texte, rapport Evidently, simulateur de trafic, réentraînement après drift |
 | `logs/predictions.jsonl` | Journal des prédictions de l'API (jamais committé) |
+| `logs/feedback.jsonl` | Retours « verdict juste ou faux » de l'interface web (jamais committé) |
 | `reports/drift.json`, `reports/drift_report.html` | Résumé du dernier rapport de drift (versionné) et rapport complet (hors de Git) |
 | `reports/retrain.json` | Résumé du dernier réentraînement automatique : scores et décision (versionné) |
 | `tests/` | Tests automatiques |
@@ -1001,7 +1020,7 @@ automatique » montre la décision et les scores ; dans MLflow, le run porte le 
 ```powershell
 ruff format src tests      # met le code en forme automatiquement
 ruff check src tests       # vérifie le style et les erreurs courantes
-pytest                     # lance tous les tests (75 tests, ~1 min)
+pytest                     # lance tous les tests (84 tests, ~1 min)
 pytest --cov=src           # tests + taux de couverture
 pytest tests/test_models.py -v   # un seul fichier de tests, en détail
 ```

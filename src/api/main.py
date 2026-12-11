@@ -9,7 +9,7 @@ import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import mlflow
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -21,13 +21,15 @@ from pydantic import BaseModel, Field, StringConstraints
 from src.api import metrics
 from src.api.model import SentimentModel
 from src.config import load_params, tracking_uri
-from src.monitoring import prediction_log
+from src.monitoring import feedback_log, prediction_log
 
 logger = logging.getLogger("uvicorn.error")
 PARAMS = load_params()
 CFG = PARAMS["api"]
 MODEL_NAME = PARAMS["mlflow"]["registered_model_name"]
 MODEL_ALIAS = os.environ.get("MODEL_ALIAS", CFG["model_alias"])
+LABELS = list(PARAMS["labels"].values())
+Label = Literal[tuple(LABELS)]  # « positif » ou « negatif », lus dans params.yaml
 STATIC_DIR = Path(__file__).parent / "static"
 
 # Un avis : espaces retirés aux bords, ni vide ni trop long (sinon erreur 422 automatique)
@@ -49,6 +51,18 @@ class PredictResponse(BaseModel):
     model_version: int
     model_type: str
     latency_ms: float
+
+
+class FeedbackRequest(BaseModel):
+    text: ReviewText = Field(description="L'avis analysé")
+    label: Label = Field(description="Le verdict renvoyé par /predict")
+    correct: bool = Field(description="true si l'utilisateur trouve le verdict juste")
+    model_version: int = Field(description="Version du modèle qui a rendu le verdict")
+
+
+class FeedbackResponse(BaseModel):
+    status: str
+    true_label: str = Field(description="La vraie étiquette selon l'utilisateur")
 
 
 class HealthResponse(BaseModel):
@@ -99,6 +113,17 @@ async def count_requests(request: Request, call_next):
     route = request.scope.get("route")
     path = getattr(route, "path", "autre")  # la route, pas l'URL brute : peu de valeurs
     metrics.REQUESTS.labels(request.method, path, str(response.status_code)).inc()
+    return response
+
+
+@app.middleware("http")
+async def revalidate_web_files(request: Request, call_next):
+    """Interface web : le navigateur revérifie ses fichiers à chaque visite (ETag, réponse 304).
+
+    Sans cela, il peut garder l'ancien app.js pendant des heures après une mise à jour."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
@@ -167,6 +192,26 @@ def predict(payload: PredictRequest, request: Request) -> PredictResponse:
         model_type=model.model_type,
         latency_ms=round(seconds * 1000, 1),
     )
+
+
+@app.post("/feedback", response_model=FeedbackResponse)
+def feedback(payload: FeedbackRequest) -> FeedbackResponse:
+    """Enregistre l'avis de l'utilisateur (👍 / 👎) sur un verdict du modèle."""
+    label = feedback_log.true_label(payload.label, payload.correct, LABELS)
+    try:
+        feedback_log.append(
+            feedback_log.log_path(PARAMS),
+            payload.text,
+            payload.label,
+            payload.correct,
+            label,
+            payload.model_version,
+        )
+    except OSError as exc:
+        logger.exception("Retour utilisateur non écrit")
+        raise HTTPException(500, "Retour non enregistré") from exc
+    metrics.FEEDBACK.labels("correct" if payload.correct else "incorrect").inc()
+    return FeedbackResponse(status="enregistré", true_label=label)
 
 
 @app.get("/metrics", include_in_schema=False)

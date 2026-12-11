@@ -23,6 +23,14 @@ def prediction_log_file(tmp_path, monkeypatch):
     return path
 
 
+@pytest.fixture(autouse=True)
+def feedback_log_file(tmp_path, monkeypatch):
+    """Journal des retours utilisateurs dans un dossier temporaire."""
+    path = tmp_path / "feedback.jsonl"
+    monkeypatch.setenv("FEEDBACK_LOG", str(path))
+    return path
+
+
 @pytest.fixture
 def client():
     """Client de test SANS le démarrage réel (lifespan) : on injecte le modèle à la main."""
@@ -104,11 +112,55 @@ def test_metrics_count_predictions(client):
     assert 'api_requests_total{method="POST",path="/predict",status="200"}' in text
 
 
+@pytest.mark.parametrize(
+    ("label", "correct", "expected"),
+    [("positif", True, "positif"), ("positif", False, "negatif"), ("negatif", False, "positif")],
+)
+def test_feedback_is_written_with_true_label(client, feedback_log_file, label, correct, expected):
+    payload = {"text": " Pas mauvais ", "label": label, "correct": correct, "model_version": 7}
+    res = client.post("/feedback", json=payload)
+    assert res.status_code == 200
+    assert res.json() == {"status": "enregistré", "true_label": expected}
+    (record,) = [json.loads(line) for line in feedback_log_file.read_text("utf-8").splitlines()]
+    assert record["text"] == "Pas mauvais"
+    assert (record["predicted"], record["correct"], record["label"]) == (label, correct, expected)
+    assert record["model_version"] == 7 and record["timestamp"]
+
+
+def test_feedback_is_counted_in_metrics(client):
+    payload = {"text": "bien", "label": "positif", "correct": False, "model_version": 7}
+    client.post("/feedback", json=payload)
+    assert 'sentiment_feedback_total{verdict="incorrect"}' in client.get("/metrics").text
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"text": "", "label": "positif", "correct": True, "model_version": 7},
+        {"text": "bien", "label": "neutre", "correct": True, "model_version": 7},
+        {"text": "bien", "label": "positif", "model_version": 7},
+    ],
+)
+def test_feedback_rejects_invalid_input(client, payload):
+    assert client.post("/feedback", json=payload).status_code == 422
+
+
+def test_feedback_fails_cleanly_when_log_cannot_be_written(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("FEEDBACK_LOG", str(tmp_path))  # un dossier : écriture impossible
+    payload = {"text": "bien", "label": "positif", "correct": True, "model_version": 7}
+    assert client.post("/feedback", json=payload).status_code == 500
+
+
 def test_home_serves_web_interface(client):
     res = client.get("/")
     assert res.status_code == 200
     assert "Allociné" in res.text
     assert client.get("/static/app.js").status_code == 200
+
+
+def test_web_files_are_revalidated_by_the_browser(client):
+    for path in ("/", "/static/app.js", "/static/style.css"):
+        assert client.get(path).headers["cache-control"] == "no-cache"
 
 
 def test_sklearn_predictor_uses_probability_of_chosen_class():

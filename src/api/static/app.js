@@ -155,7 +155,18 @@ function renderResult(text, data) {
         <span><i class="fa-solid fa-stopwatch"></i>${duration(data.latency_ms)}</span>
         <span><i class="fa-solid fa-cube"></i>${data.model_type} · v${data.model_version}</span>
       </div>
+      <div class="feedback" id="feedback">
+        <span class="feedback-q"><i class="fa-solid fa-comment-dots"></i><span class="feedback-text">Le verdict est-il juste ?</span></span>
+        <div class="feedback-btns">
+          <button type="button" class="fb-btn up" data-correct="true" title="Oui, le verdict est juste">
+            <i class="fa-solid fa-thumbs-up"></i><span>Oui</span></button>
+          <button type="button" class="fb-btn down" data-correct="false" title="Non, le verdict est faux">
+            <i class="fa-solid fa-thumbs-down"></i><span>Non</span></button>
+        </div>
+      </div>
     </div>`;
+  els.result.querySelectorAll(".fb-btn").forEach((btn) =>
+    btn.addEventListener("click", () => sendFeedback(btn.dataset.correct === "true", btn)));
   els.statLatency.textContent = `${duration(data.latency_ms)} (dernier avis)`;
   els.copy.hidden = false;
   // les animations démarrent juste après l'affichage
@@ -163,6 +174,33 @@ function renderResult(text, data) {
     els.result.querySelector(".value").style.strokeDashoffset = GAUGE_LENGTH * (1 - data.score);
     els.result.querySelector(".marker").style.left = `${pPositive * 100}%`;
   }));
+}
+
+// ---------- retour utilisateur (/feedback) ----------
+async function sendFeedback(correct, btn) {
+  if (!lastResult) return;
+  const box = $("feedback");
+  box.querySelectorAll(".fb-btn").forEach((b) => { b.disabled = true; });
+  btn.classList.add("chosen");
+  try {
+    const res = await fetch("/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: lastResult.text, label: lastResult.label,
+        correct, model_version: lastResult.model_version,
+      }),
+    });
+    if (!res.ok) throw new Error(`Erreur ${res.status}`);
+    box.classList.add("done");
+    box.querySelector(".feedback-text").textContent = correct
+      ? "Merci ! Verdict confirmé."
+      : "Merci ! Cette erreur aidera à améliorer le modèle.";
+  } catch {
+    box.querySelectorAll(".fb-btn").forEach((b) => { b.disabled = false; });
+    btn.classList.remove("chosen");
+    toast("Votre avis n'a pas pu être enregistré.");
+  }
 }
 
 function confidenceWords(score) {

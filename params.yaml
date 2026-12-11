@@ -94,6 +94,7 @@ api:                              # API FastAPI (étape 6)
 
 monitoring:                       # surveillance (étape 8)
   prediction_log: logs/predictions.jsonl   # journal des prédictions de l'API (variable PREDICTION_LOG prioritaire)
+  feedback_log: logs/feedback.jsonl        # avis 👍/👎 des utilisateurs sur le verdict (variable FEEDBACK_LOG prioritaire)
   api_url: http://127.0.0.1:8000  # API visée par le simulateur de trafic (variable API_URL prioritaire)
   reference_size: 1000            # échantillon de référence (données d'entraînement) pour Evidently
   current_window: 500             # nombre de prédictions récentes comparées à la référence

@@ -29,6 +29,11 @@ TEXT_LENGTH = Histogram(
     "Longueur des avis reçus, en caractères (un changement peut signaler un drift)",
     buckets=(25, 50, 100, 200, 400, 800, 1600, 3200, 5000),
 )
+FEEDBACK = Counter(
+    "sentiment_feedback_total",
+    "Avis des utilisateurs sur le verdict (correct ou incorrect)",
+    ["verdict"],
+)
 MODEL_INFO = Gauge(
     "sentiment_model_info",
     "Modèle actuellement servi (valeur 1)",
